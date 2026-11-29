@@ -31,8 +31,9 @@ built from `core/mobile`, not fetched.
 ## Architecture
 
 - **One version for everything**: `VERSION` at the root drives Android
-  (`versionName`/`versionCode`), Windows and Mac (`-X main.version`). iOS is
-  parked and has its own `ios/VERSION`; nothing iOS is published.
+  (`versionName`/`versionCode`), Windows and Mac (`-X main.version`). iOS has
+  its own `ios/VERSION`, set by hand to the same number, and is shared only as
+  an unsigned `.ipa`.
 - **`core/`** (module `canalpeer.com/core`) is the shared Go:
   - `ace/`: the AceStream P2P protocol (tracker, signed handshake, peers,
     live reassembly). canalpeer-web carries an older copy in `internal/ace`;

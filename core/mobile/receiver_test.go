@@ -1,7 +1,9 @@
 package mobile
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -112,5 +114,31 @@ func TestStopListeningCloses(t *testing.T) {
 	if resp, err := c.Post(base+"/stop", "", nil); err == nil {
 		resp.Body.Close()
 		t.Fatal("still listening after StopListening")
+	}
+}
+
+func TestReceiverServesThePhonePageAtItsURL(t *testing.T) {
+	if ReceiverURL() != "" {
+		t.Fatal("a URL while not listening")
+	}
+	_, base := listening(t)
+	url := ReceiverURL()
+	if url == "" {
+		t.Skip("no network")
+	}
+	if _, port, _ := strings.Cut(base, "127.0.0.1"); !strings.HasSuffix(url, port+"/") || strings.Contains(url, "127.0.0.1") {
+		t.Fatalf("url %q for %s", url, base)
+	}
+	resp, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(b), `"/play"`) {
+		t.Fatalf("HTTP %d: %.80s", resp.StatusCode, b)
+	}
+	if png, err := QR(url); err != nil || !bytes.HasPrefix(png, []byte("\x89PNG")) {
+		t.Fatalf("qr: %v", err)
 	}
 }

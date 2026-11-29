@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
@@ -19,6 +20,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -123,6 +125,22 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         TvReceiver.start(this)
+        renderPhone()
+    }
+
+    // Typing a link with a remote is a chore and many TVs open none from a
+    // browser: the phone pastes it into the receiver's own page instead.
+    private fun renderPhone() {
+        val url = Mobile.receiverURL()
+        val qr = if (url.isEmpty()) null else try {
+            Mobile.qr(url).let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        } catch (e: Exception) {
+            null
+        }
+        findViewById<View>(R.id.phone).visibility = if (qr == null) View.GONE else View.VISIBLE
+        if (qr == null) return
+        findViewById<ImageView>(R.id.phone_qr).setImageBitmap(qr)
+        findViewById<TextView>(R.id.phone_hint).text = getString(R.string.phone_hint, url)
     }
 
     override fun onStop() {

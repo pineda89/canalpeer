@@ -39,8 +39,9 @@ There is no account and no switch for any of this.
   answer, registers a WARP device with a fresh key and no identifying field
   (`core/warp`), and sends the traffic above through it.
 - **On the local network.** The TV app takes "play" and "stop" from any device
-  on the LAN without asking, and a channel sent to a DLNA TV is served to the
-  LAN while it plays.
+  on the LAN without asking, and serves it the page its launcher's QR code
+  points to, where a phone pastes a link. A channel sent to a DLNA TV is
+  served to the LAN while it plays.
 
 ## Building from a clone
 

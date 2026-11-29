@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.util.Rational
 import android.view.KeyEvent
@@ -444,9 +445,25 @@ class PlayerActivity : Activity() {
         p.prepare()
         view.player = p
         player = p
+        pingAt = 0 // the last player's unanswered message says nothing of this one
     }
 
     private var lastUnstick = 0L
+
+    // When the message the player has not answered yet was sent; 0 with none out.
+    @Volatile private var pingAt = 0L
+
+    // How long the player's own thread has been silent: it hands every message
+    // back at once unless a system call it made never returned.
+    private fun unansweredMs(): Long {
+        val p = player ?: return 0
+        val now = SystemClock.uptimeMillis()
+        if (pingAt == 0L) {
+            pingAt = now
+            p.createMessage { _, _ -> pingAt = 0 }.send()
+        }
+        return now - pingAt
+    }
 
     private fun unstick(st: Status) {
         val p = player ?: return
@@ -590,7 +607,7 @@ class PlayerActivity : Activity() {
         val st = last ?: return
         val bufferingMs = if (buffering) System.currentTimeMillis() - bufferingSince else 0L
         val via = if (st.outbound == "warp") " · " + getString(R.string.via_warp) else ""
-        val overlay = overlayFor(st.phase, paused(), buffering, everReady, bufferingMs)
+        val overlay = overlayFor(st.phase, paused(), buffering, everReady, bufferingMs, unansweredMs())
         // Paused with the controls up, Play is right there: the message would hide it.
         when (if (overlay == Overlay.PAUSED && controlsShown()) Overlay.NONE else overlay) {
             Overlay.FAILED -> showFailure(getString(when (st.err) {
@@ -600,6 +617,7 @@ class PlayerActivity : Activity() {
                 "vpn" -> R.string.err_vpn
                 else -> R.string.err_network
             }))
+            Overlay.HUNG -> showFailure(getString(R.string.err_hung))
             Overlay.RESOLVING -> show(getString(R.string.resolving))
             Overlay.SEARCHING -> show(getString(R.string.searching, st.peers) + via)
             Overlay.PAUSED -> show(getString(R.string.paused))

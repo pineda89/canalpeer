@@ -23,6 +23,12 @@ class OverlayTest {
         assertEquals(Overlay.FAILED, overlayFor("failed", paused = false, buffering = false, everReady = false, bufferingMs = 0))
     }
 
+    @Test fun aPlayerThatStopsAnsweringAsksForARestart() {
+        assertEquals(Overlay.LOADING, overlayFor("playing", paused = false, buffering = true, everReady = false, bufferingMs = 9000, unansweredMs = HUNG_MS - 1))
+        assertEquals(Overlay.HUNG, overlayFor("playing", paused = false, buffering = true, everReady = false, bufferingMs = 9000, unansweredMs = HUNG_MS))
+        assertEquals(Overlay.HUNG, overlayFor("playing", paused = true, buffering = false, everReady = true, bufferingMs = 0, unansweredMs = HUNG_MS))
+    }
+
     @Test fun reopenOnlyWhenDataIsWaiting() {
         assertTrue(shouldReopen("playing", queuedMs = 3000, stuckMs = 8000, sinceLastReopenMs = 60_000))
         assertFalse(shouldReopen("playing", queuedMs = 0, stuckMs = 20_000, sinceLastReopenMs = 60_000))

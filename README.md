@@ -12,7 +12,7 @@ separate project (canalpeer-web, canalpeer.com).
 | `android/` | Android TV app (Fire TV first).  |
 | `docs/` | Designs and plans. |
 | `scripts/` | Release scripts. |
-| `ios/` | iPhone/iPad app (SwiftUI + VLCKit). **Parked: not distributed** (see below). Version in `ios/VERSION`. |
+| `ios/` | iPhone/iPad app (SwiftUI + VLCKit), shared as an unsigned `.ipa` (see below). Version in `ios/VERSION`. |
 
 Desktop apps live in `desktop/`. Every app shares the repo's `VERSION`: Android, Windows, Mac and Linux always carry
 the same version, published together as one GitHub release.
@@ -83,9 +83,9 @@ controls over the video are `controls.lua`.
 
 ## iOS
 
-**Parked.** The app works, but it is not distributed: SideStore proved too
-fragile to ask of viewers, and anything sturdier needs the paid Apple Developer
-Program. Nothing iOS is published and the site has no iPhone download.
+The app is published as an unsigned `.ipa` and nothing more: each viewer signs
+and installs it with a tool of their own (SideStore, AltStore, Sideloadly). A
+store release needs the paid Apple Developer Program.
 
 Needs Xcode, gomobile and XcodeGen. VLCKit plays the core's MPEG-TS (AVPlayer
 only takes HLS); `make ios-vendor` fetches a pinned binary.
@@ -96,12 +96,11 @@ make ios-device TEAM=<personal team> DEVICE=<udid>   # debug build on a cabled i
 
 ### Release
 
-Bump `ios/VERSION`, then `scripts/package-ios.sh release` writes the unsigned,
-privacy-checked `dist/CanalPeer-<version>-ios.ipa` and `publish` uploads it. Viewers install it with
-SideStore, which signs it with their own Apple ID (renewed every 7 days).
-Publishing it means adding the version on top of `versions` in canalpeer-web's
-`web/public/app/ios-source.json`: that file is the SideStore source viewers add,
-and the app reads it to tell those who installed by hand that an update exists.
+Set `ios/VERSION` to the other apps' version, then `scripts/package-ios.sh
+release` writes the unsigned, privacy-checked `dist/CanalPeer-<version>-ios.ipa`
+and `publish` uploads it. The site has no SideStore source
+(`web/public/app/ios-source.json`, which the app reads to announce an update),
+so an installed copy does not learn of new versions by itself.
 
 ## Android
 

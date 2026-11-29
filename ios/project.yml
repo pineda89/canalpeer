@@ -24,6 +24,8 @@ targets:
       - framework: Vendor/MobileVLCKit.xcframework
         embed: true
       - sdk: libc++.tbd
+      # Go's resolver calls res_ninit and friends.
+      - sdk: libresolv.tbd
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.canalpeer.app

@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Packages the CanalPeer iOS app as an unsigned .ipa: SideStore signs it on
-# each viewer's device with their own Apple ID, so no Apple account of ours
-# is in it.
+# Packages the CanalPeer iOS app as an unsigned .ipa: each viewer signs it
+# with their own Apple ID (SideStore, AltStore, Sideloadly), so no Apple
+# account of ours is in it.
 #   package-ios.sh release  -> dist/CanalPeer-<v>-ios.ipa, privacy-checked
-#   package-ios.sh publish  -> upload that .ipa to the canalpeer bucket (build it
-#                              first: its size and sha256 go in the SideStore source)
+#   package-ios.sh publish  -> upload that .ipa to the canalpeer bucket
 set -euo pipefail
 shopt -s inherit_errexit # failures inside $(...) stop the script too
 cd "$(dirname "$0")/.."

@@ -90,12 +90,12 @@ func TestDoneSinceCountsPastTheTrimmedLog(t *testing.T) {
 func TestSeedCapDropsOldest(t *testing.T) {
 	const npp, chunkLen = 4, 64 << 10 // 256 KiB pieces
 	s := newSeedStore(npp)
-	const pieces = seedCap/(npp*chunkLen) + 20
+	const pieces = SeedCap/(npp*chunkLen) + 20
 	for i := range int64(pieces) {
 		keepPiece(s, 100+i, npp, chunkLen, 0)
 	}
-	if s.bytes > seedCap {
-		t.Fatalf("holding %d bytes, cap %d", s.bytes, seedCap)
+	if s.bytes > SeedCap {
+		t.Fatalf("holding %d bytes, cap %d", s.bytes, SeedCap)
 	}
 	if _, ok := s.serve(100, 0); ok {
 		t.Fatal("oldest piece still served")
@@ -103,8 +103,8 @@ func TestSeedCapDropsOldest(t *testing.T) {
 	if _, ok := s.serve(100+pieces-1, npp-1); !ok {
 		t.Fatal("newest piece not served")
 	}
-	if len(s.pieces) != seedCap/(npp*chunkLen) {
-		t.Fatalf("holding %d pieces, want %d", len(s.pieces), seedCap/(npp*chunkLen))
+	if len(s.pieces) != SeedCap/(npp*chunkLen) {
+		t.Fatalf("holding %d pieces, want %d", len(s.pieces), SeedCap/(npp*chunkLen))
 	}
 }
 

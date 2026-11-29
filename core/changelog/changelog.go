@@ -46,7 +46,8 @@ func Find(version string) Entry {
 
 // Notes is what changed in version, in Spanish for "es" and English otherwise.
 // An item that starts with "Android" is only for platform "android"; one that
-// starts with "Windows" or "Mac", only for "desktop"; "" (the site, GitHub) gets all.
+// starts with "iPhone", only for "ios"; one that starts with "Windows" or
+// "Mac", only for "desktop"; "" (the site, GitHub) gets all.
 func Notes(version, lang, platform string) []string {
 	e := Find(version)
 	items := e.En
@@ -60,7 +61,8 @@ func Notes(version, lang, platform string) []string {
 	for _, n := range items {
 		android := strings.HasPrefix(n, "Android")
 		desktop := strings.HasPrefix(n, "Windows") || strings.HasPrefix(n, "Mac")
-		if (android && platform != "android") || (desktop && platform != "desktop") {
+		ios := strings.HasPrefix(n, "iPhone")
+		if (android && platform != "android") || (desktop && platform != "desktop") || (ios && platform != "ios") {
 			continue
 		}
 		out = append(out, n)

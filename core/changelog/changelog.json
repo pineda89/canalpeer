@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.8.1",
+    "date": "2026-11-29",
+    "en": [
+      "Much less battery and processor use while a channel plays: the app was doing internal cleanup work over a hundred times a second for no reason. Phones and TV boxes should run cooler.",
+      "iPhone: the app catches up with Android. Recent channels on the home screen, settings with the built-in VPN, the app in your language, movies with a progress bar, audio track choice, and a button to send the channel to a TV that has CanalPeer."
+    ],
+    "es": [
+      "Mucho menos gasto de batería y de procesador mientras se ve un canal: la app hacía tareas internas de limpieza más de cien veces por segundo sin necesidad. Los móviles y las teles deberían calentarse menos.",
+      "iPhone: la app se pone al día con Android. Canales recientes en la pantalla de inicio, ajustes con la VPN integrada, la app en tu idioma, películas con barra de progreso, elección de pista de audio y un botón para enviar el canal a una tele que tenga CanalPeer."
+    ]
+  },
+  {
     "version": "1.8.0",
     "date": "2026-11-29",
     "en": [

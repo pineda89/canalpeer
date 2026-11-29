@@ -67,3 +67,12 @@ func TestNotesForEachApp(t *testing.T) {
 		t.Fatalf("the site and GitHub get every item: %q", n)
 	}
 }
+
+func TestNotesKeepIPhoneItemsToTheIPhone(t *testing.T) {
+	if n := Notes("1.8.1", "en", "android"); len(n) != 1 {
+		t.Fatalf("Android gets only the change for everyone: %q", n)
+	}
+	if n := Notes("1.8.1", "en", "ios"); len(n) != 2 {
+		t.Fatalf("the iPhone gets its own item too: %q", n)
+	}
+}

@@ -12,6 +12,11 @@ struct PlayerScreen: View {
     @State private var controls = true
     @State private var info = false
     @State private var landscape = false
+    @State private var settings = false
+    @State private var audio = false
+    @State private var sending = false
+    @State private var sentTo: TV?
+    @State private var scrub: Double? // the movie bar while a finger moves it
     @State private var hideTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -19,21 +24,46 @@ struct PlayerScreen: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            // A UIKit view takes the touches before SwiftUI sees them: taps go to the screen.
-            VideoView(player: model.vlc).ignoresSafeArea().allowsHitTesting(false)
-            if let text = model.overlay {
-                Text(text).font(.outfit(.body)).multilineTextAlignment(.center)
-                    .padding(.horizontal, 18).padding(.vertical, 12)
-                    .background(Color.panel.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line, lineWidth: 1))
-                    .foregroundStyle(Color.text)
+            if let tv = sentTo {
+                PlayingOn(tv: tv) { dismiss() }
+            } else {
+                // A UIKit view takes the touches before SwiftUI sees them: taps go to the screen.
+                VideoView(player: model.vlc).ignoresSafeArea().allowsHitTesting(false)
+                if let message {
+                    Text(message).font(.outfit(.body)).multilineTextAlignment(.center)
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        .background(Color.panel.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line, lineWidth: 1))
+                        .foregroundStyle(Color.text)
+                        .padding(24)
+                }
+                if controls { controlsLayer.transition(.opacity) }
             }
-            if controls { controlsLayer.transition(.opacity) }
         }
         .contentShape(Rectangle())
         .onTapGesture { show(!controls) }
         .statusBarHidden(!controls)
         .persistentSystemOverlays(controls ? .automatic : .hidden)
+        .sheet(isPresented: $settings) {
+            // Same channel, new route: the session restarts, as Stop and play again would.
+            SettingsView(inUse: model.warp) {
+                MobileSetVpn($0, dataDir)
+                model.restart()
+            }
+        }
+        .sheet(isPresented: $sending) {
+            SendSheet(id: id) { tv in
+                // The TV took the channel: this phone's player stops and says where it went.
+                sending = false
+                model.stop()
+                sentTo = tv
+            }
+        }
+        .confirmationDialog(t("audio_track"), isPresented: $audio, titleVisibility: .visible) {
+            ForEach(model.audioTracks) { track in
+                Button(track.name) { model.chooseAudio(track.id) }
+            }
+        }
         .onAppear {
             UIApplication.shared.isIdleTimerDisabled = true
             model.start(id)
@@ -48,43 +78,77 @@ struct PlayerScreen: View {
         .onChange(of: scenePhase) { phase in
             if phase == .background { dismiss() }
         }
+        .onChange(of: model.ended) { if $0 { dismiss() } } // the movie ended
+    }
+
+    // Paused with the controls up, Play is right there: the message would hide it.
+    private var message: String? {
+        if model.paused && model.overlay == nil { return controls ? nil : t("paused") }
+        return model.overlay
     }
 
     private var controlsLayer: some View {
         ZStack {
             Color.bg.opacity(0.45).ignoresSafeArea().allowsHitTesting(false)
-            HStack(spacing: 56) {
-                button("gobackward.5", "Back 5 seconds") { model.jump(-seekStepMs) }
-                button(model.paused ? "play.fill" : "pause.fill", model.paused ? "Play" : "Pause", size: 44) { model.togglePause() }
-                button("goforward.5", "Forward 5 seconds") { model.jump(seekStepMs) }
+            // While a message is up (finding, loading, failed) there is nothing to seek: the message wins.
+            if message == nil {
+                HStack(spacing: 56) {
+                    button("gobackward.5", t("back5")) { model.jump(-seekStepMs) }
+                    button(model.paused ? "play.fill" : "pause.fill", t(model.paused ? "play" : "pause"), size: 44) { model.togglePause() }
+                    button("goforward.5", t("forward5")) { model.jump(seekStepMs) }
+                }
             }
-            VStack {
-                HStack {
-                    button("xmark", "Stop") { dismiss() }
+            VStack(spacing: 8) {
+                HStack(spacing: 0) {
+                    button("xmark", t("stop")) { dismiss() }
                     Spacer()
                     if let toast = model.toast { Text(toast).font(.outfit(.callout, .semibold)).foregroundStyle(Color.accent) }
                     Spacer()
-                    button(info ? "info.circle.fill" : "info.circle", "Info") { info.toggle() }
+                    // Live channels and movies alike: shown once there is a choice to make.
+                    if model.audioTracks.count > 1 { button("waveform", t("audio_track")) { audio = true } }
+                    button("tv", t("send_to_tv")) { sending = true }
+                    button(info ? "info.circle.fill" : "info.circle", t("info_button")) { info.toggle() }
+                    button("gearshape", t("settings")) { settings = true }
                     button(landscape ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
-                           landscape ? "Exit full screen" : "Full screen") { rotate(!landscape) }
+                           t("fullscreen")) { rotate(!landscape) }
                 }
                 Spacer()
                 if info {
-                    Text("Peers \(model.peers) · buffer \(model.bufferedMs / 1000) s · v\(appVersion)")
+                    Text(t("info", model.peers, model.cuts, model.bufferedMs / 1000, appVersion)
+                        + String(format: " · ↑ %.1f Mbps", Double(model.upBps) * 8 / 1e6)
+                        + (model.warp ? " · " + t("via_warp") : ""))
                         .font(.outfit(.footnote).monospacedDigit()).foregroundStyle(Color.muted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                if model.vod && model.durationMs > 0 { movieBar }
             }
             .padding()
         }
     }
 
-    private func button(_ symbol: String, _ label: String, size: CGFloat = 28, action: @escaping () -> Void) -> some View {
+    // A movie is a file: the player seeks in it by itself.
+    private var movieBar: some View {
+        HStack(spacing: 12) {
+            Text(clock(Int64(scrub ?? Double(model.positionMs))))
+            Slider(value: Binding(get: { scrub ?? Double(model.positionMs) }, set: { scrub = $0 }),
+                   in: 0...Double(model.durationMs)) { editing in
+                show(true)
+                guard !editing, let to = scrub else { return }
+                model.seek(Int64(to))
+                scrub = nil
+            }
+            .tint(.accent)
+            Text(clock(model.durationMs))
+        }
+        .font(.outfit(.footnote).monospacedDigit()).foregroundStyle(Color.ink)
+    }
+
+    private func button(_ symbol: String, _ label: String, size: CGFloat = 24, action: @escaping () -> Void) -> some View {
         Button {
             action()
             show(true) // any touch keeps the controls up a while longer
         } label: {
-            Image(systemName: symbol).font(.system(size: size)).frame(width: 56, height: 56)
+            Image(systemName: symbol).font(.system(size: size)).frame(width: 48, height: 56)
         }
         .foregroundStyle(Color.ink)
         .accessibilityLabel(label)
@@ -111,6 +175,13 @@ struct PlayerScreen: View {
     }
 }
 
+/// clock formats a movie position as 1:02:03 or 2:03.
+private func clock(_ ms: Int64) -> String {
+    let s = max(0, ms) / 1000
+    return s >= 3600 ? String(format: "%lld:%02lld:%02lld", s / 3600, s / 60 % 60, s % 60)
+        : String(format: "%lld:%02lld", s / 60, s % 60)
+}
+
 struct VideoView: UIViewRepresentable {
     let player: VLCMediaPlayer
 
@@ -125,29 +196,52 @@ struct VideoView: UIViewRepresentable {
     func updateUIView(_ uiView: UIView, context: Context) {}
 }
 
+struct AudioTrack: Identifiable, Equatable {
+    let id: Int32
+    let name: String
+}
+
 final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     let vlc = VLCMediaPlayer()
-    @Published var overlay: String? = "Finding the channel…"
+    @Published var overlay: String? = t("resolving")
     @Published var peers: Int64 = 0
     @Published var bufferedMs: Int64 = 0
+    @Published var upBps: Int64 = 0
+    @Published var cuts: Int64 = 0 // times the picture stopped after it had started
+    @Published var warp = false // this session's swarm goes through WARP
+    @Published var vod = false // a movie: it has a length and an end
+    @Published var positionMs: Int64 = 0
+    @Published var durationMs: Int64 = 0
+    @Published var ended = false
     @Published var paused = false
     @Published var toast: String?
+    @Published var audioTracks: [AudioTrack] = []
 
+    private var id = ""
     private var session: MobileSession?
     private var timer: Timer?
     private var opened = false
     private var openedAt = 0 // bumps on every open, so a stale reopen does nothing
     private var shownMs: Int64 = 0 // playback time since the player last opened the stream
+    private var lastTime: Int64 = -1 // the player's clock at the last poll
+    private var everReady = false // the picture has moved at least once
+    private var stalledAt: Date? // since when the picture stands still, unpaused
+    private var cutCounted = false
+    private var seeking = false // the viewer jumped: the stall that follows is theirs, not a cut
+    private var audioChoice: Int32? // kept across reopens, which reset the player's own
     private var toastTask: Task<Void, Never>?
 
     func start(_ id: String) {
+        self.id = id
         let o = MobileOptions()
         o.contentID = id
         o.cacheDir = cacheDir
+        o.dataDir = dataDir
+        o.vpn = vpnMode
         var err: NSError?
         session = MobileStart(o, &err)
         guard session != nil, err == nil else {
-            overlay = "Could not start: check the network."
+            overlay = t("err_network")
             return
         }
         vlc.delegate = self
@@ -164,6 +258,21 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         vlc.stop()
         session?.stop()
         session = nil
+        openedAt += 1
+    }
+
+    // What the last session showed and how it cut say nothing of the next one.
+    func restart() {
+        stop()
+        opened = false
+        everReady = false
+        stalledAt = nil
+        lastTime = -1
+        shownMs = 0
+        cuts = 0
+        paused = false
+        overlay = t("resolving")
+        start(id)
     }
 
     // Pausing keeps downloading into the core's queue, so resuming leaves a bigger buffer.
@@ -177,46 +286,109 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     // Back replays what the core kept; forward drops buffer toward live.
     func jump(_ deltaMs: Int64) {
         guard opened else { return }
+        if vod { return seek(positionMs + deltaMs) }
+        seeking = true
         let behind = reopen(deltaMs)
         paused = false
-        say(behind <= liveMs ? "Live" : "\(behind / 1000) s behind live")
+        say(behind <= liveMs ? t("live") : t("behind_live", behind / 1000))
+    }
+
+    func seek(_ toMs: Int64) {
+        positionMs = max(0, min(durationMs, toMs))
+        seeking = true
+        vlc.time = VLCTime(int: Int32(positionMs))
+    }
+
+    func chooseAudio(_ id: Int32) {
+        audioChoice = id
+        vlc.currentAudioTrackIndex = id
     }
 
     private func poll() {
         guard let s = session, let st = s.status() else { return }
         peers = st.peers
         bufferedMs = st.queuedMs
-        if vlc.isPlaying { shownMs = Int64(vlc.time.intValue) }
-        switch st.phase {
-        case "failed":
+        upBps = st.upBps
+        warp = st.outbound == "warp"
+        vod = st.vod
+        if st.phase == "failed" {
             timer?.invalidate()
             overlay = switch st.err {
-            case "not_found": "This channel does not exist."
-            case "no_peers": "Nobody is sharing this channel right now."
-            default: "Could not reach the channel: check the network."
+            case "not_found": t("err_not_found")
+            case "no_peers": t("err_no_peers")
+            case "no_space": t("err_no_space")
+            case "vpn": t("err_vpn")
+            default: t("err_network")
             }
             return
-        case "playing" where !opened:
+        }
+        if st.phase == "playing" && !opened {
             opened = true
             open(s.url())
             nowPlaying()
+        }
+        let time = Int64(vlc.time.intValue)
+        if vlc.isPlaying { shownMs = time }
+        if vod {
+            positionMs = time
+            durationMs = Int64(vlc.media?.length.intValue ?? 0)
+        }
+        // The picture stands still when the player's clock does: VLC reports
+        // "playing" all through a stall.
+        if !opened || paused || time != lastTime {
+            if opened && time > lastTime && lastTime >= 0 { // a reopen sets the clock back first
+                everReady = true
+                seeking = false
+            }
+            stalledAt = nil
+            cutCounted = false
+        } else if stalledAt == nil {
+            stalledAt = Date()
+        }
+        lastTime = time
+        let stalledMs = stalledAt.map { Int64(Date().timeIntervalSince($0) * 1000) } ?? 0
+        // Not for sub-second hiccups: the message would alarm more than the blip.
+        if stalledMs > 2_000 && everReady && !seeking && !cutCounted {
+            cutCounted = true
+            cuts += 1
+        }
+        audio()
+        overlay = message(st, stalledMs)
+    }
+
+    private func message(_ st: MobileStatus, _ stalledMs: Int64) -> String? {
+        let via = warp ? " · " + t("via_warp") : ""
+        switch st.phase {
+        case "resolving": return t("resolving")
+        case "searching": return t("searching", st.peers) + via
         default: break
         }
-        overlay = switch st.phase {
-        case "resolving": "Finding the channel…"
-        case "searching": "Looking for peers… (\(st.peers))"
-        case "reconnecting": "Reconnecting… (\(st.peers) peers)"
-        default: vlc.isPlaying || paused ? nil : "Loading…"
+        if paused { return nil }
+        if !everReady { return t("loading") }
+        // Only while the picture is actually stopped.
+        if stalledMs > 2_000 || (stalledMs > 0 && st.phase == "reconnecting") { return t("reconnecting", st.peers) + via }
+        return nil
+    }
+
+    // The tracks the player found, without its "Disable" entry.
+    private func audio() {
+        let ids = vlc.audioTrackIndexes as? [NSNumber] ?? []
+        let names = vlc.audioTrackNames as? [String] ?? []
+        let tracks = zip(ids, names).filter { $0.0.int32Value >= 0 }.map { AudioTrack(id: $0.0.int32Value, name: $0.1) }
+        if tracks != audioTracks { audioTracks = tracks }
+        if let choice = audioChoice, vlc.currentAudioTrackIndex != choice, tracks.contains(where: { $0.id == choice }) {
+            vlc.currentAudioTrackIndex = choice
         }
     }
 
-    private func open(_ url: String) {
+    private func open(_ url: String, startMs: Int64 = 0) {
         guard let u = URL(string: url) else { return }
         openedAt += 1
         let media = VLCMedia(url: u)
         // The server is the core on this same device: silence means the broadcast
         // is late, not a broken link, so give it a generous buffer.
         media.addOptions(["network-caching": 10_000])
+        if startMs > 0 { media.addOptions(["start-time": startMs / 1000]) }
         vlc.media = media
         vlc.play()
     }
@@ -238,10 +410,15 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     // Never leave the viewer on an error: resume the local stream at what was on screen.
     func mediaPlayerStateChanged(_ aNotification: Notification) {
         guard vlc.state == .error || vlc.state == .ended else { return }
+        if vod && vlc.state == .ended {
+            ended = true
+            return
+        }
         let gen = openedAt
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-            guard let self, self.openedAt == gen, !self.paused else { return }
-            self.reopen()
+            guard let self, self.openedAt == gen, !self.paused, let s = self.session else { return }
+            // A movie is a file, with no live edge to move in the core.
+            if self.vod { self.open(s.url(), startMs: self.positionMs) } else { self.reopen() }
         }
     }
 
@@ -281,7 +458,7 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     private func nowPlaying() {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: "CanalPeer",
-            MPNowPlayingInfoPropertyIsLiveStream: true,
+            MPNowPlayingInfoPropertyIsLiveStream: !vod,
             MPNowPlayingInfoPropertyPlaybackRate: paused ? 0.0 : 1.0,
         ]
     }

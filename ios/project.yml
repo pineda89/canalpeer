@@ -11,7 +11,7 @@ settings:
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"
     # No team in git: it identifies the owner. The Makefile passes it for
-    # device builds; published .ipa files are unsigned (SideStore signs them).
+    # device builds; published .ipa files are unsigned (each viewer signs theirs).
     CODE_SIGN_STYLE: Automatic
 targets:
   CanalPeer:
@@ -51,6 +51,9 @@ targets:
           [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # Send to TV looks for CanalPeer TVs on the LAN.
+        NSLocalNetworkUsageDescription: CanalPeer looks for TVs on your network to play a channel on them.
+        NSBonjourServices: [_canalpeer._tcp]
         CFBundleURLTypes:
           - CFBundleURLName: com.canalpeer.app.acestream
             CFBundleURLSchemes: [acestream]

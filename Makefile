@@ -66,6 +66,7 @@ ios-framework: snapshot
 	cd $(BUILDDIR)/core && $(HOME)/go/bin/gomobile bind -trimpath -tags disable_libutp -ldflags="-s -w -checklinkname=0" -target=ios,iossimulator -iosversion 16.0 -o $(CURDIR)/ios/Frameworks/Mobile.xcframework ./mobile
 
 ios-project: ios-vendor
+	python3 scripts/ios-strings.py
 	cd ios && CANALPEER_VERSION=$$(cat VERSION) xcodegen generate --quiet
 
 # Debug build on the iPhone connected by cable. TEAM is the Apple ID's personal

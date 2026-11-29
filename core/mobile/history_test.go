@@ -56,13 +56,13 @@ func TestRecordMovesToTop(t *testing.T) {
 	}
 }
 
-func TestRecordCapsAt20(t *testing.T) {
+func TestRecordCapsAtHistoryMax(t *testing.T) {
 	dir := t.TempDir()
-	for i := 1; i <= 25; i++ {
+	for i := 1; i <= historyMax+5; i++ {
 		mustRecord(t, dir, fmt.Sprint(i), "", t0.Add(time.Duration(i)*time.Second))
 	}
 	ids := historyIDs(dir)
-	if len(ids) != 20 || ids[0] != "25" || ids[19] != "6" {
+	if len(ids) != historyMax || ids[0] != fmt.Sprint(historyMax+5) || ids[historyMax-1] != "6" {
 		t.Fatalf("ids %v", ids)
 	}
 }

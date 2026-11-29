@@ -1,10 +1,11 @@
 package com.canalpeer.tv
 
-enum class Overlay { NONE, RESOLVING, SEARCHING, LOADING, PAUSED, RECONNECTING, FAILED }
+enum class Overlay { NONE, RESOLVING, SEARCHING, LOADING, PAUSED, RECONNECTING, FAILED, HUNG }
 
 /** What the player screen tells the viewer, from the core phase and the player state. */
-fun overlayFor(phase: String, paused: Boolean, buffering: Boolean, everReady: Boolean, bufferingMs: Long): Overlay = when {
+fun overlayFor(phase: String, paused: Boolean, buffering: Boolean, everReady: Boolean, bufferingMs: Long, unansweredMs: Long = 0): Overlay = when {
     phase == "failed" -> Overlay.FAILED
+    unansweredMs >= HUNG_MS -> Overlay.HUNG
     phase == "resolving" -> Overlay.RESOLVING
     phase == "searching" -> Overlay.SEARCHING
     paused -> Overlay.PAUSED
@@ -16,6 +17,13 @@ fun overlayFor(phase: String, paused: Boolean, buffering: Boolean, everReady: Bo
 }
 
 const val STUCK_MS = 8_000L
+
+/**
+ * How long the player may leave a message unanswered before the viewer is told
+ * to restart the device. Measured on a Fire TV up for 18 days: the system never
+ * returned from creating the video decoder, in any app, until it was restarted.
+ */
+const val HUNG_MS = 20_000L
 
 /**
  * Measured on a Fire TV: the player can sit in BUFFERING for a minute while data

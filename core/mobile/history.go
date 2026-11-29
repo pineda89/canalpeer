@@ -18,7 +18,7 @@ type historyEntry struct {
 }
 
 const (
-	historyMax  = 20
+	historyMax  = 50
 	historyFile = "history.json"
 )
 

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CanalPeer</title>
+<style>
+	body { margin: 0; padding: 24px 16px; background: #0f1115; color: #e8ebef; font: 16px system-ui, sans-serif; }
+	main { max-width: 420px; margin: auto; }
+	h1 { font-size: 20px; font-weight: 600; }
+	textarea, button { box-sizing: border-box; width: 100%; font: inherit; border-radius: 10px; padding: 14px; }
+	textarea { height: 120px; background: #16191f; color: inherit; border: 1px solid #2b313a; }
+	button { margin-top: 12px; background: #5fb8a0; color: #0b1512; border: 0; font-weight: 700; }
+	p { min-height: 1.4em; color: #adb4be; }
+</style>
+<main>
+	<h1 id="title"></h1>
+	<textarea id="link" placeholder="acestream://…" autofocus></textarea>
+	<button id="send"></button>
+	<p id="status" role="status"></p>
+</main>
+<script>
+	var texts = {
+		en: ["Type or paste the link", "Send", "Sent: look at the TV.", "That is not a channel link.", "The TV did not answer."],
+		es: ["Escribe o pega el enlace", "Enviar", "Enviado: mira la tele.", "Eso no es un enlace de canal.", "La tele no ha respondido."],
+		de: ["Link eingeben oder einfügen", "Senden", "Gesendet: schau auf den Fernseher.", "Das ist kein Kanal-Link.", "Der Fernseher hat nicht geantwortet."],
+		fr: ["Saisissez ou collez le lien", "Envoyer", "Envoyé : regardez la télé.", "Ce n'est pas un lien de chaîne.", "La télé n'a pas répondu."],
+		it: ["Scrivi o incolla il link", "Invia", "Inviato: guarda la TV.", "Non è un link di un canale.", "La TV non ha risposto."],
+		pt: ["Escreve ou cola o link", "Enviar", "Enviado: olha para a TV.", "Isso não é um link de canal.", "A TV não respondeu."]
+	};
+	var t = texts[(navigator.language || "en").slice(0, 2)] || texts.en;
+	var status = document.getElementById("status");
+	document.getElementById("title").textContent = t[0];
+	document.getElementById("send").textContent = t[1];
+	document.getElementById("send").onclick = function () {
+		status.textContent = "";
+		// XMLHttpRequest, not fetch: the phones asked to do this are old.
+		var x = new XMLHttpRequest();
+		x.open("POST", "/play");
+		x.setRequestHeader("Content-Type", "application/json");
+		x.onload = function () { status.textContent = x.status == 200 ? t[2] : t[3]; };
+		x.onerror = function () { status.textContent = t[4]; };
+		x.send(JSON.stringify({ id: document.getElementById("link").value.trim() }));
+	};
+</script>
+</html>

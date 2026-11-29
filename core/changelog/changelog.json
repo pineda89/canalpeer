@@ -1,5 +1,19 @@
 [
   {
+    "version": "1.8.0",
+    "date": "2026-11-29",
+    "en": [
+      "Android TV: send the link from your phone. The home screen now shows a QR code: scan it with your phone, type or paste the link on the page that opens, and the TV plays it. The phone and the TV must be on the same Wi-Fi.",
+      "Android: if the device's video decoder stops responding, CanalPeer now tells you to restart the device instead of staying on \"Loading…\" forever.",
+      "The list of recent channels now keeps 50 channels instead of 20."
+    ],
+    "es": [
+      "Android TV: envía el enlace desde tu móvil. La pantalla de inicio muestra ahora un código QR: escanéalo con el móvil, escribe o pega el enlace en la página que se abre, y la tele lo reproduce. El móvil y la tele deben estar en la misma wifi.",
+      "Android: si el decodificador de vídeo del dispositivo deja de responder, CanalPeer te avisa de que reinicies el dispositivo en lugar de quedarse en «Cargando…» para siempre.",
+      "La lista de canales recientes guarda ahora 50 canales en lugar de 20."
+    ]
+  },
+  {
     "version": "1.7.0",
     "date": "2026-11-26",
     "en": [

@@ -48,6 +48,7 @@
     <string name="whats_new">Nouveautés de CanalPeer %s</string>
     <string name="paste">Coller</string>
     <string name="paste_empty">Rien à coller : copiez d\'abord un lien.</string>
+    <string name="phone_hint">Depuis votre téléphone : scannez le code ou ouvrez %1$s, et saisissez-y ou collez-y le lien.</string>
     <string name="recent">Récents</string>
     <string name="recent_now">à l\'instant</string>
     <string name="recent_minutes">il y a %d min</string>
@@ -71,6 +72,7 @@
     <string name="decoding_auto">Automatique</string>
     <string name="decoding_software">Logiciel</string>
     <string name="err_vpn">WARP n\'a pas pu se connecter. Essayez Automatique ou Désactivé dans les réglages.</string>
+    <string name="err_hung">Le décodeur vidéo de l\'appareil ne répond pas. Redémarrez l\'appareil.</string>
     <string name="send_to_tv">Lire sur un autre appareil</string>
     <string name="send_searching">Recherche d’appareils…</string>
     <string name="send_kind_canalpeer">CanalPeer</string>

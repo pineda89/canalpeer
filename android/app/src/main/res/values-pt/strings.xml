@@ -48,6 +48,7 @@
     <string name="whats_new">Novidades do CanalPeer %s</string>
     <string name="paste">Colar</string>
     <string name="paste_empty">Nada para colar: copie primeiro um link.</string>
+    <string name="phone_hint">No telemóvel: lê o código ou abre %1$s e escreve ou cola lá o link.</string>
     <string name="recent">Recentes</string>
     <string name="recent_now">agora</string>
     <string name="recent_minutes">há %d min</string>
@@ -71,6 +72,7 @@
     <string name="decoding_auto">Automática</string>
     <string name="decoding_software">Software</string>
     <string name="err_vpn">O WARP não conseguiu ligar. Experimente Automática ou Desativada nas Definições.</string>
+    <string name="err_hung">O descodificador de vídeo do dispositivo não responde. Reinicie o dispositivo.</string>
     <string name="send_to_tv">Reproduzir noutro dispositivo</string>
     <string name="send_searching">A procurar dispositivos…</string>
     <string name="send_kind_canalpeer">CanalPeer</string>

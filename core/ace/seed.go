@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// seedCap bounds the raw chunks kept to serve other peers, per channel.
-const seedCap = 32 << 20
+// SeedCap bounds the raw chunks kept to serve other peers, per channel.
+const SeedCap = 32 << 20
 
 // maxDone bounds the completion log the HAVE loops read.
 const maxDone = 1024
@@ -27,7 +27,7 @@ type seedStore struct {
 	npp      int
 	pieces   map[int64]*seedPiece
 	order    []int64 // pieces in arrival order, oldest first: the eviction queue
-	bytes    int     // chunk bytes held, at most seedCap
+	bytes    int     // chunk bytes held, at most SeedCap
 	done     []int64 // completed pieces in completion order, the newest maxDone
 	doneBase int     // completions dropped from the front of done
 }
@@ -59,7 +59,7 @@ func (s *seedStore) keep(p Piece) {
 			s.doneBase++
 		}
 	}
-	for s.bytes > seedCap {
+	for s.bytes > SeedCap {
 		old := s.order[0]
 		s.order = s.order[1:]
 		s.dropLocked(old)

@@ -98,9 +98,14 @@ make ios-device TEAM=<personal team> DEVICE=<udid>   # debug build on a cabled i
 
 Set `ios/VERSION` to the other apps' version, then `scripts/package-ios.sh
 release` writes the unsigned, privacy-checked `dist/CanalPeer-<version>-ios.ipa`
-and `publish` uploads it. The site has no SideStore source
-(`web/public/app/ios-source.json`, which the app reads to announce an update),
-so an installed copy does not learn of new versions by itself.
+and `publish` uploads it. The launcher announces a newer version from the
+site's `app/ios.json` and links to its download; installing it is the viewer's
+own step again.
+
+The texts are Android's: `scripts/ios-strings.py` (run by `make ios-project`)
+writes the `Localizable.strings` from `android/.../values*/strings.xml`. Send
+to TV reaches CanalPeer TVs only: finding DLNA ones takes a multicast
+entitlement Apple grants per app.
 
 ## Android
 

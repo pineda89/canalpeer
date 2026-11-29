@@ -111,9 +111,12 @@ type Session struct {
 // Start begins playing a content id or acestream:// link. It returns at once;
 // poll Status and play URL once the phase is "playing".
 func Start(o *Options) (*Session, error) {
-	// The pipe plus swarm buffers: without a limit the GC lets the heap reach
-	// twice what is live.
-	debug.SetMemoryLimit(2 * pipeCap)
+	// Without a limit the GC lets the heap reach twice what is live. The limit
+	// counts everything Go holds, so it needs room above what stays live (the
+	// pipe and the pieces kept for other peers, ~100 MB in all, measured): at
+	// 2*pipeCap, under that, the GC ran over 100 times a second for the whole
+	// channel, a third of a core on an iPhone.
+	debug.SetMemoryLimit(pipeCap + ace.SeedCap + 64<<20)
 	route.Configure(o.Vpn, o.DataDir)
 	rc := newChain(o.CacheDir)
 	go rc.syncInBackground()

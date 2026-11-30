@@ -1,5 +1,15 @@
 [
   {
+    "version": "1.8.2",
+    "date": "2026-11-30",
+    "en": [
+      "Android: the message \"The device's video decoder is not responding\" no longer appears by mistake while the channel plays fine. It was a false alarm, more frequent on modest devices."
+    ],
+    "es": [
+      "Android: el mensaje «El decodificador de vídeo del dispositivo no responde» ya no aparece por error mientras el canal se ve bien. Era una falsa alarma, más frecuente en dispositivos modestos."
+    ]
+  },
+  {
     "version": "1.8.1",
     "date": "2026-11-29",
     "en": [

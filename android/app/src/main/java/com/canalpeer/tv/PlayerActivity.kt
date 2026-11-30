@@ -445,24 +445,16 @@ class PlayerActivity : Activity() {
         p.prepare()
         view.player = p
         player = p
-        pingAt = 0 // the last player's unanswered message says nothing of this one
+        ping.reset()
     }
 
     private var lastUnstick = 0L
 
-    // When the message the player has not answered yet was sent; 0 with none out.
-    @Volatile private var pingAt = 0L
+    private val ping = Ping { SystemClock.uptimeMillis() }
 
-    // How long the player's own thread has been silent: it hands every message
-    // back at once unless a system call it made never returned.
     private fun unansweredMs(): Long {
         val p = player ?: return 0
-        val now = SystemClock.uptimeMillis()
-        if (pingAt == 0L) {
-            pingAt = now
-            p.createMessage { _, _ -> pingAt = 0 }.send()
-        }
-        return now - pingAt
+        return ping.unansweredMs { answered -> p.createMessage { _, _ -> answered() }.send() }
     }
 
     private fun unstick(st: Status) {

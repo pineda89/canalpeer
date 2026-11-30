@@ -36,4 +36,20 @@ class OverlayTest {
         assertFalse(shouldReopen("playing", queuedMs = 3000, stuckMs = 7000, sinceLastReopenMs = 60_000))
         assertFalse(shouldReopen("playing", queuedMs = 3000, stuckMs = 20_000, sinceLastReopenMs = 2000))
     }
+
+    @Test fun anAnswerBeforeSendReturnsIsNotSilence() {
+        // The player's thread, woken by the message, can run before the thread that sent it.
+        val ping = Ping { 3_600_000 }
+        assertEquals(0, ping.unansweredMs { answered -> answered() })
+    }
+
+    @Test fun silenceIsCountedFromTheUnansweredMessage() {
+        var now = 3_600_000L
+        val ping = Ping { now }
+        assertEquals(0, ping.unansweredMs { })
+        now += HUNG_MS
+        assertEquals(HUNG_MS, ping.unansweredMs { throw AssertionError("one message out at a time") })
+        ping.reset()
+        assertEquals(0, ping.unansweredMs { })
+    }
 }

@@ -91,4 +91,13 @@
     <string name="send_reason_failed">no se ha podido iniciar</string>
     <string name="send_reason_no_wifi">conéctate a la misma red Wi-Fi</string>
     <string name="send_notif_permission">Activa las notificaciones para controlar la reproducción desde fuera de la aplicación</string>
+
+    <string name="engine">Motor para otras apps</string>
+    <string name="engine_off">Desactivado</string>
+    <string name="engine_on">Activado</string>
+    <string name="engine_off_help">Solo CanalPeer reproduce los canales.</string>
+    <string name="engine_on_help">Otras apps de este dispositivo, como los reproductores de listas, pueden reproducir canales AceStream a través de CanalPeer en 127.0.0.1:6878. Sigue activo en segundo plano.</string>
+    <string name="engine_notif">Motor de CanalPeer activo: otras apps pueden reproducir canales a través de él</string>
+    <string name="engine_turn_off">Desactivar</string>
+    <string name="engine_port_busy">El puerto 6878 está en uso: cierra Ace Stream primero.</string>
 </resources>

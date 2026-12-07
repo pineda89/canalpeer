@@ -53,6 +53,19 @@
                 <data android:scheme="acestream" />
                 <data android:mimeType="*/*" />
             </intent-filter>
+            <!-- The official app's own request to play a link, which list apps
+                 (OTT Navigator) send instead of VIEW, as acestream:?content_id=…. -->
+            <intent-filter>
+                <action android:name="org.acestream.action.start_content" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="acestream" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="org.acestream.action.start_content" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="acestream" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
             <!-- A local engine's stream, which apps with their own engine (Ace
                  Serve) hand to a player as video/*, ?id= or ?infohash=. Only
                  these URLs: CanalPeer is not offered for other videos. -->
@@ -83,6 +96,12 @@
 
         <service
             android:name=".DlnaSendService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Engine mode: serves 127.0.0.1:6878 to list apps in the background. -->
+        <service
+            android:name=".EngineService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 

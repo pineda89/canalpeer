@@ -50,7 +50,8 @@ window.cpWatch = t => new Promise(r => { window._cpResolve = r; cpPost('watch', 
 window.cpDownload = () => cpPost('download', '');
 window.cpLicenses = () => cpPost('licenses', '');
 window.cpForget = id => cpPost('forget', id);
-window.cpSetVpn = m => cpPost('setVpn', m);`
+window.cpSetVpn = m => cpPost('setVpn', m);
+window.cpSetEngine = m => new Promise(r => { window._cpResolve = r; cpPost('setEngine', m); });`
 
 // GTK must start on the main thread, which runMain keeps.
 func init() { runtime.LockOSThread() }
@@ -163,6 +164,9 @@ var messageCallback = purego.NewCallback(func(manager, result, data uintptr) uin
 		h.forget(msg.Arg)
 	case "setVpn":
 		h.setVpn(msg.Arg)
+	case "setEngine":
+		reply, _ := json.Marshal(h.setEngine(msg.Arg))
+		gtk.webViewRunJS(linuxLauncher.view, "window._cpResolve("+string(reply)+")", 0, 0, 0)
 	}
 	return 0
 })

@@ -91,4 +91,13 @@
     <string name="send_reason_failed">sie konnte nicht gestartet werden</string>
     <string name="send_reason_no_wifi">verbinde dich mit demselben WLAN</string>
     <string name="send_notif_permission">Erlaube Benachrichtigungen, um die Wiedergabe außerhalb der App zu steuern</string>
+
+    <string name="engine">Engine für andere Apps</string>
+    <string name="engine_off">Aus</string>
+    <string name="engine_on">An</string>
+    <string name="engine_off_help">Nur CanalPeer spielt die Kanäle ab.</string>
+    <string name="engine_on_help">Andere Apps auf diesem Gerät, etwa Listen-Player, können AceStream-Kanäle über CanalPeer unter 127.0.0.1:6878 abspielen. Bleibt im Hintergrund aktiv.</string>
+    <string name="engine_notif">CanalPeer-Engine an: andere Apps können Kanäle darüber abspielen</string>
+    <string name="engine_turn_off">Ausschalten</string>
+    <string name="engine_port_busy">Port 6878 ist belegt: Schließe zuerst Ace Stream.</string>
 </resources>

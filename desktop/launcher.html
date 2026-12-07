@@ -89,6 +89,8 @@ footer a { color: var(--muted); cursor: pointer; text-decoration: underline; }
 .settings .opt:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .settings .help, .settings .inuse { color: var(--muted); font-size: 13px; }
 .settings .inuse { color: var(--accent); }
+.settings .busy { color: var(--err); font-size: 13px; }
+.settings .busy:empty { display: none; }
 </style>
 </head>
 <body>
@@ -124,6 +126,13 @@ footer a { color: var(--muted); cursor: pointer; text-decoration: underline; }
   </div>
   <div class="help" id="vpnhelp"></div>
   {{if .VpnInUse}}<div class="inuse" id="inuse">In use now: through WARP</div>{{end}}
+  <h3>Engine for other apps</h3>
+  <div class="opts" role="group" aria-label="Engine for other apps">
+    <button type="button" class="opt{{if not .Engine}} on{{end}}" data-engine="off" data-help="Only CanalPeer plays the channels.">Off</button>
+    <button type="button" class="opt{{if .Engine}} on{{end}}" data-engine="on" data-help="Other apps on this computer, like list players, can play AceStream channels through CanalPeer at 127.0.0.1:6878 while CanalPeer is open.">On</button>
+  </div>
+  <div class="help" id="enginehelp"></div>
+  <div class="busy" id="enginebusy" role="status">{{.EngineNote}}</div>
 </aside>
 <script>
 const field = document.getElementById("link"), error = document.getElementById("error");
@@ -159,7 +168,8 @@ document.querySelectorAll("#recent .row").forEach(row => {
 // Settings: the ⚙ opens a side panel; arrows move between its options, Enter
 // or a click chooses one (applied at once), Esc closes it.
 const gear = document.getElementById("gear"), panel = document.getElementById("settings");
-const opts = [...panel.querySelectorAll(".opt")], help = document.getElementById("vpnhelp");
+const all = [...panel.querySelectorAll(".opt")];
+const opts = [...panel.querySelectorAll("[data-mode]")], help = document.getElementById("vpnhelp");
 const chosen = () => panel.querySelector(".opt.on") || opts[0];
 help.textContent = chosen().dataset.help;
 function showPanel(open) {
@@ -180,11 +190,28 @@ opts.forEach(b => b.addEventListener("click", () => {
   document.getElementById("inuse")?.remove(); // a snapshot of the old mode
   cpSetVpn(b.dataset.mode);
 }));
+const engineOpts = [...panel.querySelectorAll("[data-engine]")], engineHelp = document.getElementById("enginehelp");
+const engineBusy = document.getElementById("enginebusy");
+function markEngine(b) {
+  engineOpts.forEach(o => o.classList.toggle("on", o === b));
+  engineHelp.textContent = b.dataset.help;
+}
+markEngine(panel.querySelector("[data-engine].on"));
+engineOpts.forEach(b => b.addEventListener("click", async () => {
+  if (b.classList.contains("on")) return;
+  markEngine(b);
+  engineBusy.textContent = "";
+  const msg = await cpSetEngine(b.dataset.engine);
+  if (msg) { // the port is taken: the app turned it back off
+    markEngine(engineOpts[0]);
+    engineBusy.textContent = msg;
+  }
+}));
 document.addEventListener("keydown", e => {
   if (!panel.classList.contains("open")) return;
   if (e.key === "Escape") { e.preventDefault(); showPanel(false); return; }
-  const i = opts.indexOf(document.activeElement), d = {ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1}[e.key];
-  if (i >= 0 && d) { e.preventDefault(); opts[Math.max(0, Math.min(opts.length - 1, i + d))].focus(); }
+  const i = all.indexOf(document.activeElement), d = {ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1}[e.key];
+  if (i >= 0 && d) { e.preventDefault(); all[Math.max(0, Math.min(all.length - 1, i + d))].focus(); }
 });
 function copyText(text) {
   const ta = document.createElement("textarea");

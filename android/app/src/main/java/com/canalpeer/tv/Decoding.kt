@@ -30,3 +30,10 @@ private const val VPN_MODE = "vpn_mode"
 var Context.vpnMode: String
     get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(VPN_MODE, "auto") ?: "auto"
     set(mode) = getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(VPN_MODE, mode).apply()
+
+private const val ENGINE = "engine"
+
+/** Engine mode: list apps play 127.0.0.1:6878 through CanalPeer, under [EngineService]. */
+var Context.engineOn: Boolean
+    get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENGINE, false)
+    set(on) = getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ENGINE, on).apply()

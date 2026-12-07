@@ -35,6 +35,8 @@ func goLauncherMessage(fn, arg *C.char) *C.char {
 		h.forget(C.GoString(arg))
 	case "setVpn":
 		h.setVpn(C.GoString(arg))
+	case "setEngine":
+		reply = h.setEngine(C.GoString(arg))
 	}
 	return C.CString(reply) // freed by the caller
 }

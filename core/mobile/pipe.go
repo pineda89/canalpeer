@@ -89,6 +89,15 @@ func (p *pipe) livePos() int64 {
 	return p.pos
 }
 
+// joinPos is where a new viewer joins a stream others watched before:
+// minBehind before the newest byte, but never before where the last reader
+// stopped (if nobody read since, that point is stale by just as long).
+func (p *pipe) joinPos(minBehind int64) int64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return max(p.end-minBehind, p.pos)
+}
+
 // readerAt replaces any previous reader and starts at the absolute offset off,
 // within what the pipe holds. Unlike reader it leaves base alone: the phone's
 // player keeps its own byte origin.
@@ -138,6 +147,18 @@ func (p *pipe) Close() {
 type pipeReader struct {
 	p   *pipe
 	gen int
+}
+
+// end makes r return EOF if it is still the pipe's reader: its client went
+// away while it waited for data, and nothing else would wake it.
+func (r *pipeReader) end() {
+	p := r.p
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.gen == r.gen {
+		p.gen++
+		p.cond.Broadcast()
+	}
 }
 
 func (r *pipeReader) Read(b []byte) (int, error) {

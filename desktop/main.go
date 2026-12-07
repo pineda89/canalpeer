@@ -38,7 +38,7 @@ func app() int {
 		return 0
 	}
 	data := dataDir()
-	bin, err := mpvBinary()
+	bin, err := mpvBinary(data)
 	if err != nil {
 		alert("CanalPeer could not prepare its player.\n\n" + err.Error())
 		return 1
@@ -63,6 +63,12 @@ func app() int {
 	// The route first: the update check and Sync already go through WARP when it is on.
 	settings := loadSettings(data)
 	mobile.SetVpn(settings.Vpn, data)
+	// The engine for other apps lives as long as the app.
+	engine := &engineSwitch{dir: data, stop: mobile.StopEngine, start: func() error {
+		return mobile.StartEngine(&mobile.Options{CacheDir: data, DataDir: data})
+	}}
+	engine.resume()
+	defer engine.stop()
 	if version != "0.0.0" { // a development build is not an install
 		mobile.ReportOpen(map[string]string{"darwin": "mac", "windows": "windows", "linux": "linux"}[runtime.GOOS], version, settings.Vpn, data)
 	}
@@ -134,7 +140,9 @@ func app() int {
 				v.BannerAction = "download"
 			}
 			v.Recent = recentRows(mobile.History(data), time.Now())
-			v.Vpn, v.VpnInUse = loadSettings(data).Vpn, mobile.VpnInUse()
+			s := loadSettings(data)
+			v.Vpn, v.VpnInUse = s.Vpn, mobile.VpnInUse()
+			v.Engine, v.EngineNote = s.Engine, engine.note()
 			return v
 		}
 		download := func() {
@@ -155,7 +163,8 @@ func app() int {
 			saveVpn(data, mode)
 			mobile.SetVpn(mode, data)
 		}
-		launch = makeLaunch(open, view, download, func() { openInBrowser(notices) }, forget, setVpn)
+		launch = makeLaunch(open, view, download, func() { openInBrowser(notices) }, forget, setVpn,
+			func(mode string) string { return engine.set(mode == "on") })
 	}
 	runFlow(first, links, launch, play)
 	if s := up.staged(); s != nil {
@@ -168,7 +177,8 @@ func app() int {
 
 // playOnce runs one mpv window for link until it ends, and says how it ended.
 func playOnce(bin, link string, links <-chan string, conf, script, data, version string, up *appUpdate) ending {
-	ipc := ipcPath()
+	ipc := ipcPath(bin)
+	defer os.Remove(ipc) // mpv killed leaves its socket behind
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel() // mpv must not outlive its viewing
 	m, cmd, err := startMpv(ctx, bin, mpvArgs(ipc, conf, script), ipc)
@@ -223,17 +233,21 @@ func dataDir() string {
 	return dir
 }
 
-func ipcPath() string {
+func ipcPath(bin string) string {
 	if runtime.GOOS == "windows" {
 		return fmt.Sprintf(`\\.\pipe\canalpeer-mpv-%d`, os.Getpid())
+	}
+	if filepath.Base(bin) == flatpakWrapper { // Flatpak gives mpv a /tmp of its own
+		return filepath.Join(filepath.Dir(bin), fmt.Sprintf("mpv-%d.sock", os.Getpid()))
 	}
 	return filepath.Join(os.TempDir(), fmt.Sprintf("canalpeer-mpv-%d.sock", os.Getpid()))
 }
 
 // mpvBinary is the mpv shipped inside the app (CANALPEER_MPV overrides it for
 // development): inside the bundle on macOS, carried in the exe on Windows,
-// the distribution's own on Linux.
-func mpvBinary() (string, error) {
+// the distribution's own on Linux, or Flathub's where there is none (a Steam
+// Deck's system is read-only: Discover is how mpv gets there).
+func mpvBinary(data string) (string, error) {
 	if p := os.Getenv("CANALPEER_MPV"); p != "" {
 		return p, nil
 	}
@@ -244,7 +258,10 @@ func mpvBinary() (string, error) {
 		if p, err := exec.LookPath("mpv"); err == nil {
 			return p, nil
 		}
-		return "", errors.New("CanalPeer plays video with mpv, which is not installed.\n\nInstall it from your distribution, for example:\n\nsudo apt install mpv")
+		if p, ok := flatpakMpv(data); ok {
+			return p, nil
+		}
+		return "", errors.New("CanalPeer plays video with mpv, which is not installed.\n\nInstall it from your distribution, for example:\n\nsudo apt install mpv\n\nor install mpv from Flathub (Discover on a Steam Deck).")
 	}
 	exe, _ := os.Executable()
 	return filepath.Join(filepath.Dir(exe), "..", "Resources", "CanalPeer.app", "Contents", "MacOS", "mpv"), nil
@@ -259,4 +276,22 @@ func linkArg() string {
 		}
 	}
 	return ""
+}
+
+const flatpakWrapper = "mpv-flatpak"
+
+// flatpakMpv writes into data a script that runs Flathub's mpv as a plain mpv
+// would run, and returns its path; false without that mpv. The sandbox is given
+// data: the scripts mpv loads and its control socket are there.
+func flatpakMpv(data string) (string, bool) {
+	if exec.Command("flatpak", "info", "io.mpv.Mpv").Run() != nil {
+		return "", false
+	}
+	path := filepath.Join(data, flatpakWrapper)
+	quoted := "'" + strings.ReplaceAll(data, "'", `'\''`) + "'"
+	script := "#!/bin/sh\nexec flatpak run --filesystem=" + quoted + " io.mpv.Mpv \"$@\"\n"
+	if os.WriteFile(path, []byte(script), 0o755) != nil {
+		return "", false
+	}
+	return path, true
 }

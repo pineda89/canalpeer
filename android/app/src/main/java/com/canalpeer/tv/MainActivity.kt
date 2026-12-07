@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     private lateinit var input: EditText
     private lateinit var error: TextView
     private lateinit var settings: SettingsPanel
+    private val onEngine = { settings.refresh() } // the setting went back to Off behind the panel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -126,6 +127,9 @@ class MainActivity : Activity() {
         super.onStart()
         TvReceiver.start(this)
         renderPhone()
+        // Back after a reboot or after the system ended it: the service does not restart itself.
+        if (engineOn) EngineService.start(this)
+        EngineService.observe(onEngine)
     }
 
     // Typing a link with a remote is a chore and many TVs open none from a
@@ -146,6 +150,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         TvReceiver.stop()
+        EngineService.unobserve(onEngine)
     }
 
     override fun onResume() {

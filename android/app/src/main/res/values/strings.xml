@@ -91,4 +91,14 @@
     <string name="send_reason_failed">it could not start</string>
     <string name="send_reason_no_wifi">connect to the same Wi-Fi network</string>
     <string name="send_notif_permission">Allow notifications to control playback from outside the app</string>
+
+    <!-- Engine mode: list apps play 127.0.0.1:6878/ace/getstream through CanalPeer. -->
+    <string name="engine">Engine for other apps</string>
+    <string name="engine_off">Off</string>
+    <string name="engine_on">On</string>
+    <string name="engine_off_help">Only CanalPeer plays the channels.</string>
+    <string name="engine_on_help">Other apps on this device, like list players, can play AceStream channels through CanalPeer at 127.0.0.1:6878. Stays on in the background.</string>
+    <string name="engine_notif">CanalPeer engine on: other apps can play channels through it</string>
+    <string name="engine_turn_off">Turn off</string>
+    <string name="engine_port_busy">Port 6878 is in use: close Ace Stream first.</string>
 </resources>

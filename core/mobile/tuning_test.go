@@ -61,6 +61,9 @@ func TestNormalizeAcceptsEngineURLs(t *testing.T) {
 		"http://127.0.0.1:6878/ace/getstream?infohash=" + id:                  "ih-" + id,
 		"ih-" + id:        "ih-" + id,
 		"acestream:" + id: id,
+		// OTT Navigator 1.7.3.3, with org.acestream.action.start_content.
+		"acestream:?content_id=" + id: id,
+		"acestream:?infohash=" + id:   "ih-" + id,
 	} {
 		if got, err := Normalize(in); err != nil || got != want {
 			t.Errorf("Normalize(%q) = %q, %v; want %q", in, got, err, want)
@@ -70,6 +73,7 @@ func TestNormalizeAcceptsEngineURLs(t *testing.T) {
 		"http://example.com/video.mp4",
 		"http://127.0.0.1:6878/ace/getstream?infohash=zz",
 		"ih-xyz",
+		"acestream:?content_id=",
 	} {
 		if got, err := Normalize(in); err == nil {
 			t.Errorf("Normalize(%q) accepted as %q", in, got)

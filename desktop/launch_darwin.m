@@ -11,7 +11,9 @@ static NSString *const bridge =
 	@"window.cpDownload = () => webkit.messageHandlers.cp.postMessage({fn: 'download', arg: ''});"
 	@"window.cpLicenses = () => webkit.messageHandlers.cp.postMessage({fn: 'licenses', arg: ''});"
 	@"window.cpForget = id => webkit.messageHandlers.cp.postMessage({fn: 'forget', arg: id});"
-	@"window.cpSetVpn = m => webkit.messageHandlers.cp.postMessage({fn: 'setVpn', arg: m});";
+	@"window.cpSetVpn = m => webkit.messageHandlers.cp.postMessage({fn: 'setVpn', arg: m});"
+	@"window.cpSetEngine = m => new Promise(r => { window._cpResolve = r;"
+	@"  webkit.messageHandlers.cp.postMessage({fn: 'setEngine', arg: m}); });";
 
 @interface CPLauncher : NSObject <WKScriptMessageHandler, NSWindowDelegate>
 @property(strong) NSWindow *window;
@@ -22,7 +24,7 @@ static NSString *const bridge =
 - (void)userContentController:(WKUserContentController *)ucc didReceiveScriptMessage:(WKScriptMessage *)msg {
 	NSDictionary *body = msg.body;
 	char *reply = goLauncherMessage((char *)[body[@"fn"] UTF8String], (char *)[body[@"arg"] UTF8String]);
-	if ([body[@"fn"] isEqualToString:@"watch"]) {
+	if ([body[@"fn"] isEqualToString:@"watch"] || [body[@"fn"] isEqualToString:@"setEngine"]) {
 		NSData *json = [NSJSONSerialization dataWithJSONObject:@[[NSString stringWithUTF8String:reply]] options:0 error:nil];
 		NSString *arg = [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
 		[self.web evaluateJavaScript:[NSString stringWithFormat:@"window._cpResolve(%@[0])", arg] completionHandler:nil];

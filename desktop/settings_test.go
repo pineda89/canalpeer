@@ -34,3 +34,19 @@ func TestSettingsDefaultAuto(t *testing.T) {
 		t.Fatalf("unknown mode: %+v", s)
 	}
 }
+
+func TestSettingsEngine(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"vpn":"on"}`), 0o644)
+	if s := loadSettings(dir); s.Engine {
+		t.Fatalf("a file without the key reads as on: %+v", s)
+	}
+	saveEngine(dir, true)
+	if s := loadSettings(dir); !s.Engine || s.Vpn != "on" {
+		t.Fatalf("after saving the engine on: %+v", s)
+	}
+	saveEngine(dir, false)
+	if s := loadSettings(dir); s.Engine {
+		t.Fatalf("after saving the engine off: %+v", s)
+	}
+}

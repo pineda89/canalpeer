@@ -41,9 +41,11 @@ func localOnly(cfg *torrent.ClientConfig) {
 	cfg.ListenPort = 0
 }
 
-func TestMovieSessionServesFile(t *testing.T) {
+// seedMovie builds a torrent of a 3 MiB movie plus junk and seeds it locally.
+func seedMovie(t *testing.T) (movie, raw []byte, seeder *torrent.Client) {
+	t.Helper()
 	src := t.TempDir()
-	movie := make([]byte, 3<<20)
+	movie = make([]byte, 3<<20)
 	rand.New(rand.NewSource(1)).Read(movie)
 	os.WriteFile(filepath.Join(src, "movie.mkv"), movie, 0o600)
 	os.WriteFile(filepath.Join(src, "ad.url"), []byte("spam"), 0o600)
@@ -53,15 +55,19 @@ func TestMovieSessionServesFile(t *testing.T) {
 	}
 	mi := metainfo.MetaInfo{}
 	mi.InfoBytes, _ = bencode.Marshal(info)
-	raw, _ := bencode.Marshal(mi)
+	raw, _ = bencode.Marshal(mi)
 
-	seeder := localClient(t, filepath.Dir(src), true)
+	seeder = localClient(t, filepath.Dir(src), true)
 	st, err := seeder.AddTorrent(&mi)
 	if err != nil {
 		t.Fatal(err)
 	}
 	st.VerifyData()
+	return movie, raw, seeder
+}
 
+func TestMovieSessionServesFile(t *testing.T) {
+	movie, raw, seeder := seedMovie(t)
 	cache := t.TempDir()
 	d := (&harness{}).deps(time.Minute, time.Minute)
 	d.resolve = func(context.Context, string) (ace.Descriptor, error) {

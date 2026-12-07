@@ -33,6 +33,8 @@ type launcherView struct {
 	Recent       []recentRow // the channels played here, newest first
 	Vpn          string      // the WARP mode chosen: "auto", "on" or "off"
 	VpnInUse     bool        // connections go through WARP right now
+	Engine       bool        // the engine for other apps is on
+	EngineNote   string      // why it is off against the viewer's wish; empty hides it
 }
 
 // launcherHTML is the whole launcher page: fonts and mark inline, so it shows

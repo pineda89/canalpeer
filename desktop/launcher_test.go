@@ -98,3 +98,24 @@ func TestLauncherSettingsPanel(t *testing.T) {
 		t.Error("in-use line or auto mark missing")
 	}
 }
+
+func TestLauncherEngine(t *testing.T) {
+	page := launcherHTML(launcherView{Version: "1.1.0", Vpn: "auto"})
+	for _, want := range []string{"Engine for other apps", `class="opt on" data-engine="off"`, `data-engine="on"`,
+		"Only CanalPeer plays the channels.", "127.0.0.1:6878 while CanalPeer is open.", "cpSetEngine("} {
+		if !strings.Contains(page, want) {
+			t.Errorf("launcher page lacks %q", want)
+		}
+	}
+	if strings.Contains(page, txtEngineBusy) {
+		t.Error("busy text shown with the port free")
+	}
+	page = launcherHTML(launcherView{Version: "1.1.0", Vpn: "auto", Engine: true})
+	if !strings.Contains(page, `class="opt on" data-engine="on"`) || strings.Contains(page, `class="opt on" data-engine="off"`) {
+		t.Error("engine on not marked alone")
+	}
+	page = launcherHTML(launcherView{Version: "1.1.0", Vpn: "auto", EngineNote: txtEngineBusy})
+	if !strings.Contains(page, "Port 6878 is in use: close Ace Stream first.") {
+		t.Error("busy text missing")
+	}
+}

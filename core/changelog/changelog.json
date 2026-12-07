@@ -1,5 +1,23 @@
 [
   {
+    "version": "1.9.0",
+    "date": "2026-12-07",
+    "en": [
+      "Android: new \"Engine for other apps\" setting. Turn it on and list players such as OTT Navigator can play AceStream channels through CanalPeer, with links like http://127.0.0.1:6878/ace/getstream?id=…, without the official AceStream app. It keeps working in the background and uses CanalPeer's built-in VPN when needed. It is off by default.",
+      "Windows, Mac and Linux: the same \"Engine for other apps\" setting, in the settings of the home window. While CanalPeer is open, programs such as VLC or Kodi can play AceStream channels through it at 127.0.0.1:6878.",
+      "Android: OTT Navigator can now open acestream:// channels with CanalPeer. Before, it only offered the official app.",
+      "Android TV: the recent channels are back on the home screen. The QR code had pushed them below the edge of the screen; it is now on the left side.",
+      "Windows, Mac and Linux: on Linux and Steam Deck, CanalPeer now finds the mpv player installed from Flathub (the Discover store)."
+    ],
+    "es": [
+      "Android: nuevo ajuste «Motor para otras apps». Actívalo y los reproductores de listas como OTT Navigator podrán ver canales AceStream a través de CanalPeer, con enlaces del tipo http://127.0.0.1:6878/ace/getstream?id=…, sin la app oficial de AceStream. Sigue funcionando en segundo plano y usa la VPN integrada de CanalPeer cuando hace falta. Viene desactivado.",
+      "Windows, Mac y Linux: el mismo ajuste «Motor para otras apps», en los ajustes de la ventana de inicio. Mientras CanalPeer está abierto, programas como VLC o Kodi pueden ver canales AceStream a través de él en 127.0.0.1:6878.",
+      "Android: OTT Navigator ya puede abrir canales acestream:// con CanalPeer. Antes solo ofrecía la app oficial.",
+      "Android TV: los canales recientes vuelven a verse en la pantalla de inicio. El código QR los había empujado fuera de la pantalla; ahora está en el lateral izquierdo.",
+      "Windows, Mac y Linux: en Linux y Steam Deck, CanalPeer ya encuentra el reproductor mpv instalado desde Flathub (la tienda Discover)."
+    ]
+  },
+  {
     "version": "1.8.2",
     "date": "2026-11-30",
     "en": [

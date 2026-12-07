@@ -43,6 +43,12 @@ fun Activity.settingRows(onVpn: (String) -> Unit, onDecoding: (Boolean) -> Unit)
         { if (softwareVideo) 1 else 0 },
         { softwareVideo = it == 1; onDecoding(softwareVideo) },
     ),
+    SettingRow(
+        R.string.engine, listOf(R.string.engine_off, R.string.engine_on),
+        { if (it == 1) R.string.engine_on_help else R.string.engine_off_help },
+        { engineIndex(engineOn) },
+        { engineOn = engineOnAt(it); if (engineOn) EngineService.start(this, ask = true) else EngineService.stop(this) },
+    ),
 )
 
 /**

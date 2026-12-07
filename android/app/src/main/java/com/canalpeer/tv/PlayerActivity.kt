@@ -81,6 +81,7 @@ class PlayerActivity : Activity() {
     private var videoDecoder = "" // shown in the info line: support asks for it
     private val failedDecoders = mutableSetOf<String>()
     private lateinit var settings: SettingsPanel
+    private val onEngine = { settings.refresh() } // the setting went back to Off behind the panel
     private lateinit var sendSheet: SendSheet
     private var contentId = "" // what Send to TV sends
 
@@ -161,6 +162,7 @@ class PlayerActivity : Activity() {
     override fun onStart() {
         super.onStart()
         TvReceiver.start(this)
+        EngineService.observe(onEngine)
         startSession()
     }
 
@@ -255,6 +257,7 @@ class PlayerActivity : Activity() {
         stopPlayback()
         finish()
         TvReceiver.stop()
+        EngineService.unobserve(onEngine)
     }
 
     // The player goes first: a paused player that stopped reading must not keep the server busy.

@@ -11,6 +11,7 @@ import (
 type settings struct {
 	HandleLinks *bool  `json:"handleLinks,omitempty"` // Windows: take acestream:// from another app
 	Vpn         string `json:"vpn"`                   // WARP: "auto", "on" or "off"
+	Engine      bool   `json:"engine"`                // other apps play through 127.0.0.1:6878
 }
 
 // loadSettings never fails: a missing or broken file is the defaults.
@@ -30,6 +31,15 @@ func loadSettings(dir string) settings {
 func saveVpn(dir, mode string) {
 	s := loadSettings(dir)
 	s.Vpn = mode
+	if err := saveSettings(dir, s); err != nil {
+		log.Print("settings: ", err)
+	}
+}
+
+// saveEngine stores whether the engine for other apps runs, keeping the other settings.
+func saveEngine(dir string, on bool) {
+	s := loadSettings(dir)
+	s.Engine = on
 	if err := saveSettings(dir, s); err != nil {
 		log.Print("settings: ", err)
 	}

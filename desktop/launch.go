@@ -2,11 +2,12 @@ package main
 
 // launcherHandlers are what the launcher page can ask of the app.
 type launcherHandlers struct {
-	watch    func(text string) (errText string) // "" when the link is accepted
-	download func()
-	licenses func()
-	forget   func(id string) // drops a channel from the history
-	setVpn   func(mode string)
+	watch     func(text string) (errText string) // "" when the link is accepted
+	download  func()
+	licenses  func()
+	forget    func(id string) // drops a channel from the history
+	setVpn    func(mode string)
+	setEngine func(mode string) (note string) // "on" or "off"; note says why it stayed off
 }
 
 // launcherWindow is an open launcher: close asks it to go away; closed is
@@ -23,7 +24,7 @@ type windowOpener func(html string, h launcherHandlers) launcherWindow
 // makeLaunch is the launcher's behaviour on every platform: it ends with the
 // first valid link the viewer submits or that arrives from outside, with quit
 // when the viewer closes the window, or with neither when no window could be made.
-func makeLaunch(open windowOpener, view func() launcherView, download, licenses func(), forget, setVpn func(string)) launchFunc {
+func makeLaunch(open windowOpener, view func() launcherView, download, licenses func(), forget, setVpn func(string), setEngine func(string) string) launchFunc {
 	return func(links <-chan string) (string, bool) {
 		submitted := make(chan string, 1)
 		w := open(launcherHTML(view()), launcherHandlers{
@@ -37,10 +38,11 @@ func makeLaunch(open windowOpener, view func() launcherView, download, licenses 
 				}
 				return errText
 			},
-			download: download,
-			licenses: licenses,
-			forget:   forget,
-			setVpn:   setVpn,
+			download:  download,
+			licenses:  licenses,
+			forget:    forget,
+			setVpn:    setVpn,
+			setEngine: setEngine,
 		})
 		if w.failed {
 			return "", false

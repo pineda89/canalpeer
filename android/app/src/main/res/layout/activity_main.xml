@@ -128,34 +128,6 @@
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
-                <!-- On a TV: the page a phone opens to paste the link there. Gone
-                     on a phone, and while the TV has no network. -->
-                <LinearLayout
-                    android:id="@+id/phone"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="24dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:visibility="gone">
-
-                    <ImageView
-                        android:id="@+id/phone_qr"
-                        android:layout_width="112dp"
-                        android:layout_height="112dp"
-                        android:importantForAccessibility="no" />
-
-                    <TextView
-                        android:id="@+id/phone_hint"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
-                        android:layout_weight="1"
-                        android:fontFamily="@font/outfit"
-                        android:textColor="@color/muted"
-                        android:textSize="15sp" />
-                </LinearLayout>
-
                 <!-- The channels this device played: gone while there are none. -->
                 <TextView
                     android:id="@+id/recent_title"
@@ -211,6 +183,34 @@
                 android:textSize="13sp" />
         </LinearLayout>
     </ScrollView>
+
+    <!-- On a TV: the page a phone opens to paste the link there. Gone on a
+         phone, and while the TV has no network. Beside the form, in the empty
+         side of a TV screen: under Watch it pushed the recent channels off it. -->
+    <LinearLayout
+        android:id="@+id/phone"
+        android:layout_width="200dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical|start"
+        android:layout_marginStart="48dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/phone_qr"
+            android:layout_width="112dp"
+            android:layout_height="112dp"
+            android:importantForAccessibility="no" />
+
+        <TextView
+            android:id="@+id/phone_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:fontFamily="@font/outfit"
+            android:textColor="@color/muted"
+            android:textSize="15sp" />
+    </LinearLayout>
 
     <!-- Opens the settings panel; Up from the field reaches it on a remote. After the
          form in the tree, so the first focus still goes to the field. -->

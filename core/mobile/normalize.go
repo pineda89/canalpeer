@@ -16,19 +16,28 @@ const infohashPrefix = "ih-"
 // Normalize turns whatever the browser, the user or another app hands over
 // into a content id, or infohashPrefix and an infohash: any case, surrounding
 // spaces, a trailing slash, a query or a fragment, "acestream:" with or without
-// slashes, and a local engine's URL (http://127.0.0.1:6878/ace/getstream?id=…),
-// which is what apps like Ace Serve hand to a player.
+// slashes or as acestream:?content_id=…, and a local engine's URL
+// (http://127.0.0.1:6878/ace/getstream?id=…), which is what apps like Ace Serve
+// hand to a player.
 func Normalize(input string) (string, error) {
 	s := strings.TrimSpace(input)
-	if u, err := url.Parse(s); err == nil && (u.Scheme == "http" || u.Scheme == "https") {
-		q := u.Query()
-		if id := q.Get("id"); id != "" {
-			return ace.NormalizeContentID(id)
+	if u, err := url.Parse(s); err == nil {
+		q, engine := u.Query(), u.Scheme == "http" || u.Scheme == "https"
+		id := q.Get("content_id") // acestream:?content_id=…, the official app's own form
+		if engine {
+			id = q.Get("id")
 		}
-		if ih := q.Get("infohash"); ih != "" {
-			return withInfohash(ih)
+		if engine || u.Scheme == "acestream" {
+			if id != "" {
+				return ace.NormalizeContentID(id)
+			}
+			if ih := q.Get("infohash"); ih != "" {
+				return withInfohash(ih)
+			}
 		}
-		return "", errors.New("not an AceStream engine link")
+		if engine {
+			return "", errors.New("not an AceStream engine link")
+		}
 	}
 	s = strings.ToLower(s)
 	if ih, ok := strings.CutPrefix(s, infohashPrefix); ok {

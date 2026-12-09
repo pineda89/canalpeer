@@ -19,7 +19,7 @@ snapshot:
 # anacrolix/torrent: disable_libutp keeps its C++ uTP out (no libc++ in the APK);
 # -checklinkname=0 lets pion link to net internals on Android.
 android-aar: snapshot
-	rm -rf $(BUILDDIR) && mkdir -p $(BUILDDIR)
+	rm -rf $(BUILDDIR) && mkdir -p $(BUILDDIR) android/app/libs
 	rsync -a core/ $(BUILDDIR)/core/
 	cd $(BUILDDIR)/core && $(HOME)/go/bin/gomobile bind -trimpath -tags disable_libutp -ldflags="-s -w -checklinkname=0" -target=android/arm,android/arm64,android/amd64 -androidapi 24 -o $(CURDIR)/android/app/libs/mobile.aar ./mobile
 

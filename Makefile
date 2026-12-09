@@ -1,4 +1,4 @@
-export JAVA_HOME ?= $(shell brew --prefix openjdk@21)
+export JAVA_HOME ?= $(shell mise where java)
 export ANDROID_HOME ?= /opt/homebrew/share/android-commandlinetools
 export ANDROID_NDK_HOME ?= $(ANDROID_HOME)/ndk/29.0.14206865
 export PATH := $(JAVA_HOME)/bin:$(HOME)/go/bin:$(PATH)

@@ -8,7 +8,7 @@ val (vMajor, vMinor, vPatch) = appVersion.split('.').map(String::toInt)
 
 android {
     namespace = "com.canalpeer.tv"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.canalpeer.tv"

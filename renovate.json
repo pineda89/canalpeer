@@ -6,7 +6,26 @@
   "schedule": ["before 9am on monday"],
   "ignoreDeps": ["canalpeer.com/core", "armeabi-v7a:arm64-v8a"],
   "postUpdateOptions": ["gomodTidy"],
+  "customManagers": [
+    {
+      "description": "The mpv the Mac and Windows apps bundle.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^scripts/package-desktop\\.sh$/"],
+      "matchStrings": ["MPV_VERSION=(?<currentValue>v\\S+)"],
+      "depNameTemplate": "mpv-player/mpv",
+      "datasourceTemplate": "github-releases"
+    }
+  ],
   "packageRules": [
+    {
+      "description": "Raise go.mod's go line too, not only when a module needs it.",
+      "matchDatasources": ["golang-version"],
+      "rangeStrategy": "bump"
+    },
+    {
+      "matchPackageNames": ["mpv-player/mpv"],
+      "prBodyNotes": ["Before merging: set MPV_MAC_SHA and MPV_WIN_SHA in scripts/package-desktop.sh to the new zips' sha256, or the release stops at the checksum."]
+    },
     {
       "description": "The FFmpeg decoder is built against one media3 release: bump them together.",
       "matchPackageNames": ["androidx.media3:**", "org.jellyfin.media3:**"],

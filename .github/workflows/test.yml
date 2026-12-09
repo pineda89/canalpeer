@@ -1,0 +1,55 @@
+# Runs the tests on every pull request (Renovate's too) and on master, and
+# builds what the tests do not: the Windows app and the Android APK.
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: |
+            core/go.sum
+            desktop/go.sum
+      - run: make test
+      - run: make desktop-test
+      - name: Build the Windows app
+        run: cd desktop && GOOS=windows go build -o /dev/null .
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The runner ships several NDKs; gomobile takes the one this names.
+      - run: echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      # gomobile at the version core/go.mod pins, so a bump of it is tested here.
+      - name: Install gomobile
+        run: cd core && go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
+      - run: make android-aar
+      - name: Unit tests and debug APK
+        run: cd android && ./gradlew testDebugUnitTest assembleDebug

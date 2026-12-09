@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/anacrolix/torrent v1.65.0
 	golang.org/x/crypto v0.61.0
-	golang.org/x/mobile v0.0.0-20261011034528-197770444867
+	golang.org/x/mobile v0.0.0-20261202152028-1141fba19917
 	golang.org/x/sys v0.51.0
 	golang.zx2c4.com/wireguard v0.0.0-20261024220952-b3bc704ef0ee
 	rsc.io/qr v0.2.0

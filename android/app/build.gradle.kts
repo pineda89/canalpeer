@@ -8,7 +8,7 @@ val (vMajor, vMinor, vPatch) = appVersion.split('.').map(String::toInt)
 
 android {
     namespace = "com.canalpeer.tv"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.canalpeer.tv"
@@ -38,7 +38,7 @@ android {
 
 dependencies {
     implementation(files("libs/mobile.aar"))
-    implementation("androidx.core:core:1.17.0")
+    implementation("androidx.core:core:1.19.1")
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-ui:1.11.1")
     // Android has no MP2 decoder (Fire TV neither): channels with MPEG-1 Layer II

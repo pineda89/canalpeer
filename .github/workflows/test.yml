@@ -42,10 +42,7 @@ jobs:
         with:
           go-version-file: core/go.mod
           cache-dependency-path: core/go.sum
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 25
+      - uses: jdx/mise-action@v2 # the JDK mise.toml pins
       - uses: gradle/actions/setup-gradle@v6
       # gomobile at the version core/go.mod pins, so a bump of it is tested here.
       - name: Install gomobile

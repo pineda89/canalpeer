@@ -1,6 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
+  "dependencyDashboard": false,
   "timezone": "Europe/Madrid",
   "schedule": ["before 9am on monday"],
   "ignoreDeps": ["canalpeer.com/core", "armeabi-v7a:arm64-v8a"],

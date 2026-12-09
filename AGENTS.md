@@ -8,7 +8,7 @@ sibling repo `../canalpeer-web` (canalpeer.com), which also announces releases.
 
 ## Commands
 
-The `Makefile` sets `JAVA_HOME` (openjdk@21), `ANDROID_HOME` and `ANDROID_NDK_HOME`;
+The `Makefile` sets `JAVA_HOME` (the JDK `mise.toml` pins: run `mise install` once), `ANDROID_HOME` and `ANDROID_NDK_HOME`;
 run Android builds through `make`, or export those first.
 
 ```sh

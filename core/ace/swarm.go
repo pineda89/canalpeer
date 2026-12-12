@@ -24,6 +24,7 @@ type SwarmConfig struct {
 	StartPiece int64 // > 0: continue from this piece instead of BufferDepth behind live
 	Reannounce time.Duration
 	Log        *slog.Logger
+	NoSeed     bool // true: keep nothing for other peers, send no HAVE, ignore REQUESTs
 }
 
 // Swarm joins one channel's swarm and turns it into a TS stream.
@@ -69,6 +70,7 @@ func NewSwarm(cfg SwarmConfig) *Swarm {
 		coord: NewCoordinator(cfg.Out, int(cfg.Desc.PieceLength), int(cfg.Desc.ChunkLength), PieceSigLen, cfg.Tuning),
 	}
 	s.coord.reasm.check = pieceCheck(cfg.Desc.PubKey)
+	s.coord.noSeed = cfg.NoSeed
 	return s
 }
 

@@ -190,6 +190,44 @@ func TestPeerIgnoresUnknownRequest(t *testing.T) {
 	}
 }
 
+// TestPeerSendsHaveOnCompletion and TestPeerServesRequest are its NoSeed: false controls.
+func TestNoSeedServesNothing(t *testing.T) {
+	src := newLiveSource(testPieceLen, testChunkLen, 600)
+	seeder := startFakePeer(t, src, fakePeerOpts{infohash: testIH})
+	l := startLeech(t, leechOpts{})
+	sw := NewSwarm(SwarmConfig{
+		Desc:       Descriptor{InfoHash: testIH, PieceLength: testPieceLen, ChunkLength: testChunkLen},
+		Dialer:     &net.Dialer{},
+		Out:        func([]byte) {},
+		Tuning:     fastTuning(),
+		Peer:       PeerConfig{RequestEvery: 20 * time.Millisecond, ChokedPoll: 10 * time.Millisecond},
+		ExtraPeers: []netip.AddrPort{seeder.addr(), l.addr()},
+		NoSeed:     true,
+		Log:        slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { sw.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+
+	l.waitFor(t, "pieces played", func() bool { return sw.coord.Stats().Played > src.first+3 })
+	n := sw.coord.Stats().Played - 1
+	l.send(t, BuildMessage(MsgInterested, nil))
+	l.send(t, BuildRequest(n, 0))
+	l.send(t, BuildMessage(MsgInterested, nil)) // the second UNCHOKE means the request was read
+	l.waitFor(t, "second UNCHOKE", func() bool { return len(l.received(MsgUnchoke)) == 2 })
+	time.Sleep(200 * time.Millisecond) // room for a PIECE or HAVE that should not come
+	if p, h := len(l.received(MsgPiece)), len(l.received(MsgHave)); p != 0 || h != 0 {
+		t.Fatalf("NoSeed swarm sent %d PIECEs and %d HAVEs", p, h)
+	}
+	sw.coord.seed.mu.Lock()
+	held := sw.coord.seed.bytes
+	sw.coord.seed.mu.Unlock()
+	if held != 0 {
+		t.Fatalf("NoSeed coordinator holds %d seed bytes", held)
+	}
+}
+
 func TestConcurrentWritesDoNotInterleave(t *testing.T) {
 	src := newLiveSource(testPieceLen, testChunkLen, 600)
 	// dropFirst: chunks the seeder ignores are handed again, often to the leech,

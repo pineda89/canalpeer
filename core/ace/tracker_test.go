@@ -19,6 +19,7 @@ type fakeTracker struct {
 	mu        sync.Mutex
 	infohash  [20]byte
 	announces atomic.Int32
+	packets   atomic.Int32 // every datagram received, before any filtering
 	// dropFirst ignores the first N requests, to exercise retries.
 	dropFirst atomic.Int32
 	// strayFirst sends a reply with the wrong txn before the real one.
@@ -55,6 +56,7 @@ func (f *fakeTracker) serve() {
 		if err != nil {
 			return
 		}
+		f.packets.Add(1)
 		if f.dropFirst.Load() > 0 {
 			f.dropFirst.Add(-1)
 			continue
@@ -192,5 +194,22 @@ func TestAnnounceHonoursCancellation(t *testing.T) {
 func TestAnnounceRejectsNonUDP(t *testing.T) {
 	if _, err := Announce(context.Background(), &net.Dialer{}, "http://t1.example/announce", testIH, [20]byte{}, 1, 50); err == nil {
 		t.Fatal("expected an error")
+	}
+}
+
+func TestAnnounceAllMergesAndTolerates(t *testing.T) {
+	old := TrackerTimeout
+	TrackerTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { TrackerTimeout = old })
+	a := startFakeTracker(t, netip.MustParseAddrPort("1.1.1.1:1"), netip.MustParseAddrPort("2.2.2.2:2"))
+	b := startFakeTracker(t, netip.MustParseAddrPort("2.2.2.2:2"), netip.MustParseAddrPort("3.3.3.3:3"))
+	dead := startFakeTracker(t)
+	dead.dropFirst.Store(1000)
+	got, err := AnnounceAll(context.Background(), &net.Dialer{}, []string{a.url(), b.url(), dead.url()}, testIH, [20]byte{}, 1, 50)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("%v %v", got, err)
+	}
+	if _, err := AnnounceAll(context.Background(), &net.Dialer{}, []string{dead.url()}, testIH, [20]byte{}, 1, 50); err == nil {
+		t.Fatal("all trackers failing must be an error")
 	}
 }

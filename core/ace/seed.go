@@ -112,10 +112,10 @@ func (s *seedStore) doneSince(i int) ([]int64, int) {
 	return append([]int64(nil), s.done[i:]...), s.doneBase + len(s.done)
 }
 
-// Keep stores a received chunk to pass on. Chunks no honest peer sends (wrong
-// size or index) are not kept.
+// Keep stores a received chunk to pass on, unless seeding is off. Chunks no
+// honest peer sends (wrong size or index) are not kept.
 func (c *Coordinator) Keep(p Piece) {
-	if len(p.Data) != c.chunkLen || p.Chunk < 0 || p.Chunk >= c.npp {
+	if c.noSeed || len(p.Data) != c.chunkLen || p.Chunk < 0 || p.Chunk >= c.npp {
 		return
 	}
 	c.seed.keep(p)

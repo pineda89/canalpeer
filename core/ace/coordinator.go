@@ -73,6 +73,7 @@ type Coordinator struct {
 	assigned map[ChunkRef]time.Time
 
 	seed     *seedStore   // the recent pieces, raw, to pass on
+	noSeed   bool         // set by NewSwarm: Keep stores nothing, so nothing is served or announced
 	uploaded atomic.Int64 // PIECE payload bytes sent to peers
 }
 

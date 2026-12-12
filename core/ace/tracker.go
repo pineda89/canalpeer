@@ -136,6 +136,41 @@ func udpRoundTrip(ctx context.Context, conn net.Conn, req []byte, txn uint32, re
 	return nil, errors.New("no response")
 }
 
+// AnnounceAll announces to every tracker and merges unique peers. A failing
+// tracker only costs its own peers; the error is returned when all failed.
+func AnnounceAll(ctx context.Context, d Dialer, urls []string, infohash, peerID [20]byte, port uint16, numWant int) ([]netip.AddrPort, error) {
+	type result struct {
+		peers []netip.AddrPort
+		err   error
+	}
+	results := make(chan result, len(urls))
+	for _, u := range urls {
+		go func() {
+			p, err := Announce(ctx, d, u, infohash, peerID, port, numWant)
+			results <- result{p, err}
+		}()
+	}
+	seen := map[netip.AddrPort]bool{}
+	var peers []netip.AddrPort
+	var errs []error
+	for range urls {
+		r := <-results
+		if r.err != nil {
+			errs = append(errs, r.err)
+		}
+		for _, p := range r.peers {
+			if !seen[p] {
+				seen[p] = true
+				peers = append(peers, p)
+			}
+		}
+	}
+	if len(errs) == len(urls) && len(urls) > 0 {
+		return nil, errors.Join(errs...)
+	}
+	return peers, nil
+}
+
 func randUint32() uint32 {
 	var b [4]byte
 	rand.Read(b[:])

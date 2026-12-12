@@ -36,8 +36,8 @@ built from `core/mobile`, not fetched.
   an unsigned `.ipa`.
 - **`core/`** (module `canalpeer.com/core`) is the shared Go:
   - `ace/`: the AceStream P2P protocol (tracker, signed handshake, peers,
-    live reassembly). canalpeer-web carries an older copy in `internal/ace`;
-    a fix that applies to both is ported by hand.
+    live reassembly, swarm probing). The servers, canalpeer-web among them,
+    import `core/ace` instead of carrying their own copy.
   - `mobile/`: the API every app binds to. `Start(Options)` returns a `Session`
     that serves the channel as a local MPEG-TS HTTP stream; `Sync(cacheDir)`
     refreshes the channel descriptor archive. Descriptors are resolved from a

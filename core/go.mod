@@ -4,6 +4,7 @@ go 1.27.4
 
 require (
 	github.com/anacrolix/torrent v1.65.0
+	golang.getoutline.org/sdk v0.1.0
 	golang.org/x/crypto v0.61.0
 	golang.org/x/mobile v0.0.0-20261202152028-1141fba19917
 	golang.org/x/sys v0.51.0
@@ -75,6 +76,7 @@ require (
 	github.com/protolambda/ctxlock v0.1.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/rs/dnscache v0.0.0-20211102005908-e0241e321417 // indirect
+	github.com/shadowsocks/go-shadowsocks2 v0.1.5 // indirect
 	github.com/spaolacci/murmur3 v1.1.0 // indirect
 	github.com/tidwall/btree v1.8.1 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect

@@ -1,6 +1,6 @@
 module canalpeer.com/desktop
 
-go 1.27.4
+go 1.27.5
 
 require (
 	canalpeer.com/core v0.0.0

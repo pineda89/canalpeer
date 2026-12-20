@@ -17,7 +17,8 @@ jobs:
     # Nothing can read a private repo's branch.
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Room for the four tries the download may take.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -27,7 +28,9 @@ jobs:
       - name: Fetch the channel archive
         run: |
           set -euo pipefail
-          curl -fsS --retry 3 --max-time 60 -H 'Accept-Encoding: gzip' -D headers -o descriptors.json.gz \
+          # The archive is tens of megabytes and comes over a home line: 60 s was
+          # not enough at 44 MB.
+          curl -fsS --retry 3 --max-time 240 -H 'Accept-Encoding: gzip' -D headers -o descriptors.json.gz \
             https://canalpeer.com/api/descriptors
           grep -qi '^content-encoding: gzip' headers
           new=$(gzip -dc descriptors.json.gz | jq '[.items[].seq] | max // 0')

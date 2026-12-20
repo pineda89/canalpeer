@@ -1,6 +1,6 @@
 module canalpeer.com/core
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/anacrolix/torrent v1.65.0

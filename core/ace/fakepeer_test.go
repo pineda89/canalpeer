@@ -87,6 +87,7 @@ type fakePeerOpts struct {
 	infohash    [20]byte
 	startChoked time.Duration // stay choked this long after the handshake
 	dropFirst   bool          // ignore the first request for some chunks
+	flood       bool          // keep REQUESTing chunks of a piece we should hold, far past our queue
 }
 
 type fakePeer struct {
@@ -101,6 +102,7 @@ type fakePeer struct {
 	seenOnce      map[[2]int64]bool
 	remoteHellos  [][]byte
 	servedChunks  atomic.Int64
+	pieceBytes    atomic.Int64 // PIECE payload bytes received from us
 	connectionsMu sync.Mutex
 	conns         []net.Conn
 }
@@ -168,6 +170,15 @@ func (f *fakePeer) serve(c net.Conn) {
 					return
 				}
 			}
+			if f.opts.flood {
+				var reqs []byte
+				for i := range 40 {
+					reqs = append(reqs, BuildRequest(f.src.edge()-5, i%(f.src.pieceLen/f.src.chunkLen))...)
+				}
+				if send(reqs) != nil {
+					return
+				}
+			}
 			time.Sleep(5 * time.Millisecond)
 		}
 	}()
@@ -177,6 +188,8 @@ func (f *fakePeer) serve(c net.Conn) {
 			return
 		}
 		switch id {
+		case MsgPiece:
+			f.pieceBytes.Add(int64(len(payload)))
 		case MsgExtended:
 			f.gotExtHello.Store(true)
 			f.mu.Lock()

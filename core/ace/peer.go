@@ -11,6 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"canalpeer.com/core/uplimit"
 )
 
 // NewPeerID returns an AceStream live peer id: "R30" + 17 random bytes.
@@ -203,7 +205,17 @@ func (p *peerState) uploadLoop(ctx context.Context, conn net.Conn, coord *Coordi
 		if !ok {
 			continue
 		}
-		if _, err := conn.Write(BuildMessage(MsgPiece, body)); err != nil {
+		msg := BuildMessage(MsgPiece, body)
+		if err := uplimit.Wait(ctx, len(msg)); err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			continue // upload off: not answered
+		}
+		if uplimit.Off() { // switched off between Wait and here
+			continue
+		}
+		if _, err := conn.Write(msg); err != nil {
 			conn.Close()
 			return
 		}
@@ -227,7 +239,7 @@ func haveLoop(ctx context.Context, conn net.Conn, coord *Coordinator) {
 		for _, pi := range news {
 			batch = append(batch, BuildMessage(MsgHave, binary.BigEndian.AppendUint64(nil, uint64(pi)))...)
 		}
-		if len(batch) > 0 {
+		if len(batch) > 0 && !uplimit.Off() { // off: what completes meanwhile is never announced
 			if _, err := conn.Write(batch); err != nil {
 				conn.Close()
 				return

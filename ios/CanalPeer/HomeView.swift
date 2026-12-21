@@ -185,12 +185,29 @@ func shortId(_ id: String) -> String {
     id.count <= 8 ? id : String(id.prefix(4)) + "…" + id.suffix(4)
 }
 
-/// The settings, in the launcher and over the player: the VPN, as on Android
-/// (the decoder choice there is Android's own). inUse: this app goes through WARP now.
+/// The settings, in the launcher and over the player: the VPN and the upload, as on
+/// Android (the decoder choice there is Android's own). inUse: this app goes through WARP now.
 struct SettingsView: View {
     let inUse: Bool
     let onVpn: (String) -> Void
     @AppStorage(vpnModeKey) private var mode = "auto"
+    @AppStorage(uploadLevelKey) private var upload = "unlimited"
+
+    /// The slider's stop; an unknown level (an older or newer app wrote it) is the unlimited end, as the core reads it.
+    private var uploadIndex: Binding<Double> {
+        Binding(get: { Double(uploadLevels.firstIndex(of: upload) ?? uploadLevels.count - 1) },
+                set: { upload = uploadLevels[Int($0.rounded())] })
+    }
+
+    /// The level as the slider shows it, the number written the app language's way ("0,5" in Spanish).
+    private var uploadLabel: String {
+        switch upload {
+        case "off": t("upload_none")
+        case "0.5", "1", "3", "5":
+            t("upload_mbps", Double(upload)!.formatted(.number.locale(Locale(identifier: Bundle.main.preferredLocalizations[0]))))
+        default: t("upload_unlimited")
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -209,11 +226,16 @@ struct SettingsView: View {
                 if inUse {
                     Text(t("vpn_in_use")).font(.outfit(.footnote)).foregroundStyle(Color.accent)
                 }
+                Text(t("upload")).font(.outfit(.subheadline, .semibold)).foregroundStyle(Color.muted)
+                    .padding(.top, 8)
+                Slider(value: uploadIndex, in: 0...Double(uploadLevels.count - 1), step: 1)
+                Text(uploadLabel).font(.outfit(.footnote)).foregroundStyle(Color.ink)
             }
             .padding(24)
         }
         .onChange(of: mode) { onVpn($0) }
-        .presentationDetents([.medium])
+        .onChange(of: upload) { MobileSetUpload($0) }
+        .presentationDetents([.medium, .large]) // large: room for the upload slider on small phones
     }
 }
 

@@ -3,7 +3,6 @@ package com.canalpeer.tv
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
@@ -75,7 +74,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     private val nav = GuideNav()
     private val io = guideIo
     private val main = Handler(Looper.getMainLooper())
-    private val tv = !activity.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+    private val tv = !touchDevice(activity.packageManager)
 
     private var lists = emptyList<ListInfo>()
     private var groups = emptyMap<String, List<GroupRow>>()

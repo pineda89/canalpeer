@@ -15,6 +15,11 @@ class ListsDataTest {
             listOf("h/…/y" to "http_404"))),
         parseLists("[$info]"))
 
+    @Test fun slotsCountLinkedLists() {
+        assertEquals(3, parseLists("""[{"id":"w","slots":3}]""")[0].slots)
+        assertEquals(1, parseLists("""[{"id":"m"}]""")[0].slots) // an older core: the list itself
+    }
+
     @Test fun parsesOneInfo() = assertEquals("a1", parseInfo(info)?.id)
 
     @Test fun refreshErrorIsNull() = assertNull(parseInfo("[]"))

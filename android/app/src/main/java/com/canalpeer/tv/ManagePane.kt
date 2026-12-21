@@ -1,9 +1,8 @@
 package com.canalpeer.tv
 
 import android.app.Activity
-import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Context
-import android.content.DialogInterface
 import android.os.Handler
 import android.os.Looper
 import android.text.format.DateUtils
@@ -54,12 +53,10 @@ class ManagePane(private val activity: Activity, root: ViewGroup, private val on
 
     private var lists = emptyList<ListInfo>()
     private val busy = mutableSetOf<String>() // ids downloading now
-    private var dialog: AlertDialog? = null
+    private var dialog: Dialog? = null
     private var urlField: EditText? = null
     private var saveButton: Button? = null
     private var returnTo: Pair<String, Int>? = null // list id, button: where the remote goes after an action
-    private var saving = false // not a disabled button: the remote would lose its place on it
-
 
     fun render(l: List<ListInfo>) {
         // A rebuild keeps the remote on the same button of the same list (an edited link gives it a new id).
@@ -67,7 +64,7 @@ class ManagePane(private val activity: Activity, root: ViewGroup, private val on
         val back = returnTo ?: f?.let { (((it.parent?.parent as? View)?.tag as? String).orEmpty()) to it.id }
         returnTo = null
         lists = l
-        header.text = activity.getString(R.string.lists_count, l.size)
+        header.text = activity.getString(R.string.lists_count, l.sumOf { it.slots }) // the core's cap counts linked lists too
         refreshAll.visibility = if (l.isEmpty()) View.GONE else View.VISIBLE
         cards.removeAllViews()
         for (info in l) cards.addView(card(info))
@@ -90,7 +87,7 @@ class ManagePane(private val activity: Activity, root: ViewGroup, private val on
         status.text = if (l.id in busy) "…" else when (s) {
             is ListStatus.Fine -> activity.getString(R.string.lists_ok, activity.agoText(ago(System.currentTimeMillis() / 1000, s.fetchedAt)))
             is ListStatus.Down -> activity.getString(R.string.lists_down, DateUtils.formatDateTime(activity, s.since * 1000,
-                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)) + " · " + activity.errLine(s.err)
+                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH), activity.errLine(s.err))
             is ListStatus.Never -> activity.getString(R.string.lists_never, activity.errLine(s.err))
         }
         status.setTextColor(activity.getColor(if (s is ListStatus.Fine || l.id in busy) R.color.accent else R.color.err))
@@ -133,50 +130,105 @@ class ManagePane(private val activity: Activity, root: ViewGroup, private val on
         }
     }
 
+    // The app's own dark card with its own buttons: Fire OS draws an AlertDialog full screen in its style.
+    private fun cardDialog(title: String, ok: Int): Pair<Dialog, View> {
+        val v = inflater.inflate(R.layout.list_dialog, null)
+        v.findViewById<TextView>(R.id.list_dialog_title).text = title
+        v.findViewById<Button>(R.id.list_ok).setText(ok)
+        val d = Dialog(activity, android.R.style.Theme_Material_Dialog_NoActionBar)
+        d.setContentView(v)
+        d.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            val dm = activity.resources.displayMetrics
+            setLayout(minOf((dm.widthPixels * 0.9).toInt(), (640 * dm.density).toInt()), ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        v.findViewById<View>(R.id.list_cancel).setOnClickListener { d.dismiss() }
+        return d to v
+    }
+
+    private fun showError(v: View, code: String) = v.findViewById<TextView>(R.id.list_error).apply {
+        text = activity.errLine(code)
+        visibility = View.VISIBLE
+    }
+
     private fun confirmDelete(l: ListInfo) {
-        val b = AlertDialog.Builder(activity)
-            .setTitle(activity.getString(R.string.lists_delete_title, l.label))
-            .setPositiveButton(R.string.lists_delete) { _, _ ->
+        val (d, v) = cardDialog(activity.getString(R.string.lists_delete_title, l.label), R.string.lists_delete)
+        v.findViewById<View>(R.id.list_form).visibility = View.GONE
+        if (l.channels > 0) v.findViewById<TextView>(R.id.list_message).apply {
+            text = activity.getString(R.string.lists_delete_body, l.channels)
+            visibility = View.VISIBLE
+        }
+        var deleting = false
+        v.findViewById<Button>(R.id.list_ok).apply {
+            setTextColor(activity.getColor(R.color.err))
+            setOnClickListener {
+                if (deleting) return@setOnClickListener
+                deleting = true
+                returnTo = l.id to R.id.list_delete // gone: the first list instead
                 thread {
-                    returnTo = l.id to R.id.list_delete // gone: the first list instead
-                    try {
+                    val err = try {
                         Mobile.listsRemove(dir, l.id)
-                    } catch (e: Exception) { // already gone
+                        null
+                    } catch (e: Exception) {
+                        e.message.orEmpty().takeUnless { it == "not_found" } // already gone is done
                     }
-                    main.post { onChanged() }
+                    main.post {
+                        deleting = false
+                        if (err == null) {
+                            d.dismiss()
+                            onChanged()
+                        } else {
+                            returnTo = null
+                            showError(v, err)
+                        }
+                    }
                 }
             }
-            .setNegativeButton(R.string.lists_cancel, null)
-        if (l.channels > 0) b.setMessage(activity.getString(R.string.lists_delete_body, l.channels))
-        b.create().apply {
-            setOnShowListener { getButton(DialogInterface.BUTTON_NEGATIVE).requestFocus() }
-            show()
         }
+        d.show()
+        v.findViewById<View>(R.id.list_cancel).requestFocus()
     }
 
     /** Add (original null) or edit. Saving is the core's: it decides rename vs re-download. */
     fun openDialog(original: ListInfo?, prefill: String = "") {
         dialog?.dismiss()
-        val v = inflater.inflate(R.layout.list_dialog, null)
+        val (d, v) = cardDialog(activity.getString(if (original == null) R.string.lists_add else R.string.lists_edit_title), R.string.lists_save)
         val name = v.findViewById<EditText>(R.id.list_name_input)
         val url = v.findViewById<EditText>(R.id.list_url_input)
-        val error = v.findViewById<TextView>(R.id.list_error)
+        val save = v.findViewById<Button>(R.id.list_ok)
         original?.let {
             name.setText(it.name)
             url.setText(it.url)
         }
         if (prefill.isNotEmpty()) url.setText(prefill)
-        val d = AlertDialog.Builder(activity)
-            .setTitle(if (original == null) R.string.lists_add else R.string.lists_edit_title)
-            .setView(v)
-            .setPositiveButton(R.string.lists_save, null) // set on show: a failed save keeps the dialog
-            .setNegativeButton(R.string.lists_cancel, null)
-            .create()
-        d.setOnShowListener {
-            val save = d.getButton(DialogInterface.BUTTON_POSITIVE)
-            saveButton = save
-            save.setOnClickListener { save(d, original, name, url, error) }
-            if (prefill.isNotEmpty()) save.requestFocus() else if (original == null) url.requestFocus()
+        // Cursor at the end: a single-line field spends the first Down moving it there instead of leaving.
+        for (f in listOf(name, url)) f.setSelection(f.length())
+        var saving = false // not a disabled button: the remote would lose its place on it
+        save.setOnClickListener {
+            if (saving) return@setOnClickListener
+            saving = true
+            v.findViewById<View>(R.id.list_error).visibility = View.GONE
+            val u = url.text.toString().trim()
+            val n = name.text.toString().trim()
+            thread {
+                var saved: ListInfo? = null
+                val err = try {
+                    saved = parseInfo(if (original == null) Mobile.listsAdd(dir, u, n) else Mobile.listsEdit(dir, original.id, u, n))
+                    null
+                } catch (e: Exception) {
+                    e.message.orEmpty()
+                }
+                main.post {
+                    saving = false
+                    if (err == null) {
+                        returnTo = if (original == null) null else saved?.let { it.id to R.id.list_edit }
+                        d.dismiss()
+                        onChanged()
+                    } else {
+                        showError(v, err)
+                    }
+                }
+            }
         }
         d.setOnDismissListener {
             if (dialog !== d) return@setOnDismissListener // a newer one replaced it
@@ -187,6 +239,7 @@ class ManagePane(private val activity: Activity, root: ViewGroup, private val on
         }
         dialog = d
         urlField = url
+        saveButton = save
         if (tv) {
             Mobile.receiverFill(true)
             thread {
@@ -199,6 +252,7 @@ class ManagePane(private val activity: Activity, root: ViewGroup, private val on
             }
         }
         d.show()
+        (if (prefill.isNotEmpty()) save else if (original == null) url else name).requestFocus()
     }
 
     /** A link from the phone into the open dialog's field; false when no dialog is open. */
@@ -211,33 +265,5 @@ class ManagePane(private val activity: Activity, root: ViewGroup, private val on
 
     fun dismiss() {
         dialog?.dismiss()
-    }
-
-    private fun save(d: AlertDialog, original: ListInfo?, name: EditText, url: EditText, error: TextView) {
-        if (saving) return
-        saving = true
-        val u = url.text.toString().trim()
-        val n = name.text.toString().trim()
-        error.visibility = View.GONE
-        thread {
-            var saved: ListInfo? = null
-            val err = try {
-                saved = parseInfo(if (original == null) Mobile.listsAdd(dir, u, n) else Mobile.listsEdit(dir, original.id, u, n))
-                null
-            } catch (e: Exception) {
-                e.message.orEmpty()
-            }
-            main.post {
-                saving = false
-                if (err == null) {
-                    returnTo = if (original == null) null else saved?.let { it.id to R.id.list_edit }
-                    d.dismiss()
-                    onChanged()
-                } else {
-                    error.text = activity.errLine(err)
-                    error.visibility = View.VISIBLE
-                }
-            }
-        }
     }
 }

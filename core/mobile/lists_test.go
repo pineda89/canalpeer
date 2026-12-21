@@ -63,7 +63,7 @@ func TestListsJSONShapes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	info := []string{"broken", "channels", "err", "failedSince", "fetchedAt", "groups", "id", "label", "name", "shown", "status", "unsupported", "url"}
+	info := []string{"broken", "channels", "err", "failedSince", "fetchedAt", "groups", "id", "label", "name", "shown", "slots", "status", "unsupported", "url"}
 	var id struct{ ID string }
 	json.Unmarshal([]byte(added), &id)
 	for _, c := range []struct {

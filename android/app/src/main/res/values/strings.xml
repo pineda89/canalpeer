@@ -125,7 +125,7 @@
     <string name="lists_channels">%1$d channels · %2$d groups</string>
     <string name="lists_unsupported">Unsupported entries: %d</string>
     <string name="lists_ok">Up to date · %s</string>
-    <string name="lists_down">Down since %s</string>
+    <string name="lists_down">Down since %1$s · %2$s</string>
     <string name="lists_never">Not downloaded · %s</string>
     <string name="lists_nested_failed">Linked list %1$s · %2$s</string>
     <string name="lists_err_unreachable">no answer</string>

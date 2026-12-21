@@ -10,6 +10,7 @@ data class ListInfo(
     val id: String, val url: String, val name: String, val channels: Int, val groups: Int, val unsupported: Int,
     val fetchedAt: Long, val failedSince: Long, val err: String, val shown: String, val label: String, val status: String,
     val broken: List<Pair<String, String>>, // shown, err
+    val slots: Int = 1, // of the 20: itself and the lists it points to
 )
 
 data class GroupRow(val name: String, val count: Int)
@@ -21,7 +22,8 @@ private fun info(o: JSONObject): ListInfo {
     return ListInfo(o.getString("id"), o.optString("url"), o.optString("name"), o.optInt("channels"), o.optInt("groups"),
         o.optInt("unsupported"), o.optLong("fetchedAt"), o.optLong("failedSince"), o.optString("err"), o.optString("shown"),
         o.optString("label"), o.optString("status"),
-        (0 until b.length()).map { b.getJSONObject(it).let { n -> n.optString("shown") to n.optString("err") } })
+        (0 until b.length()).map { b.getJSONObject(it).let { n -> n.optString("shown") to n.optString("err") } },
+        o.optInt("slots", 1))
 }
 
 private fun <T> objects(json: String, f: (JSONObject) -> T): List<T> = try {

@@ -216,6 +216,9 @@ func TestNestedW3U(t *testing.T) {
 	if info.Channels != 3 || len(info.Broken) != 1 || info.Broken[0] != (Nested{URL: "https://n2", Err: "unreachable", Shown: "n2"}) {
 		t.Fatalf("info = %+v", info)
 	}
+	if info.Slots != 3 || s.Lists()[0].Slots != 3 { // itself and the 2 it points to, as the cap counts
+		t.Fatalf("slots = %d", info.Slots)
+	}
 	groups, _ := s.Groups(info.ID)
 	if want := []Group{{"Local", 1}, {"F1", 1}, {"F2", 1}}; !reflect.DeepEqual(groups, want) {
 		t.Fatalf("groups = %v", groups)

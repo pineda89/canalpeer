@@ -1,66 +1,115 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Add or edit a list: name and link; on a TV the phone's QR beside the link (gone elsewhere). -->
+<!-- Gestionar listas' dialogs, the mockup's dark card: add/edit (name, link and, on a TV, the
+     phone's QR beside them) or delete (the form gone, a line of text). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:baselineAligned="false"
-    android:orientation="horizontal"
+    android:background="@drawable/dialog_bg"
+    android:orientation="vertical"
     android:padding="20dp">
 
-    <LinearLayout
-        android:layout_width="0dp"
+    <TextView
+        android:id="@+id/list_dialog_title"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:layout_marginBottom="14dp"
+        android:ellipsize="end"
+        android:fontFamily="@font/outfit"
+        android:singleLine="true"
+        android:textColor="@color/ink"
+        android:textSize="20sp"
+        android:textStyle="bold" />
 
-        <EditText
-            android:id="@+id/list_name_input"
-            style="@style/ListField"
-            android:importantForAutofill="no"
-            android:hint="@string/lists_name_hint"
-            android:inputType="text" />
+    <LinearLayout
+        android:id="@+id/list_form"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:baselineAligned="false"
+        android:orientation="horizontal">
 
-        <EditText
-            android:id="@+id/list_url_input"
-            style="@style/ListField"
-            android:importantForAutofill="no"
-            android:layout_marginTop="12dp"
-            android:hint="@string/lists_url_hint"
-            android:inputType="textNoSuggestions|textUri" />
-
-        <TextView
-            android:id="@+id/list_error"
-            android:layout_width="match_parent"
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:fontFamily="@font/outfit"
-            android:textColor="@color/err"
-            android:textSize="13sp"
-            android:visibility="gone" />
-    </LinearLayout>
+            android:layout_weight="1"
+            android:orientation="vertical">
 
-    <LinearLayout
-        android:id="@+id/list_phone"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="20dp"
-        android:gravity="center_horizontal"
-        android:orientation="vertical"
-        android:visibility="gone">
+            <EditText
+                android:id="@+id/list_name_input"
+                style="@style/ListField"
+                android:hint="@string/lists_name_hint"
+                android:importantForAutofill="no"
+                android:inputType="text" />
 
-        <ImageView
-            android:id="@+id/list_phone_qr"
-            android:layout_width="112dp"
-            android:layout_height="112dp"
-            android:importantForAccessibility="no" />
+            <EditText
+                android:id="@+id/list_url_input"
+                style="@style/ListField"
+                android:layout_marginTop="12dp"
+                android:hint="@string/lists_url_hint"
+                android:importantForAutofill="no"
+                android:inputType="textNoSuggestions|textUri"
+                android:nextFocusDown="@+id/list_ok" />
+        </LinearLayout>
 
-        <TextView
+        <LinearLayout
+            android:id="@+id/list_phone"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:fontFamily="@font/outfit"
-            android:text="@string/lists_phone_hint"
-            android:textColor="@color/muted"
-            android:textSize="13sp" />
+            android:layout_marginStart="20dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/list_phone_qr"
+                android:layout_width="112dp"
+                android:layout_height="112dp"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:fontFamily="@font/outfit"
+                android:text="@string/lists_phone_hint"
+                android:textColor="@color/muted"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/list_message"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="@font/outfit"
+        android:textColor="@color/muted"
+        android:textSize="15sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/list_error"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:fontFamily="@font/outfit"
+        android:textColor="@color/err"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:gravity="end"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/list_cancel"
+            style="@style/ListButton"
+            android:text="@string/lists_cancel" />
+
+        <Button
+            android:id="@+id/list_ok"
+            style="@style/ListButton"
+            android:layout_marginEnd="0dp" />
     </LinearLayout>
 </LinearLayout>

@@ -44,7 +44,8 @@ type Nested struct {
 
 // Info describes one list. FetchedAt is when its last good copy was
 // downloaded (0 = never); FailedSince is the first failure since (0 = fine).
-// Groups, Shown, Label and Status are derived by describe, never stored.
+// Groups, Shown, Label, Status and Slots are derived by describe, never stored.
+// Slots is how many of the 20 it takes: itself and the lists it points to.
 type Info struct {
 	ID          string   `json:"id"`
 	URL         string   `json:"url"`
@@ -59,6 +60,7 @@ type Info struct {
 	Shown       string   `json:"shown"`
 	Label       string   `json:"label"`
 	Status      string   `json:"status"`
+	Slots       int      `json:"slots"`
 }
 
 // record is what the index keeps per list; the apps only ever see Info.
@@ -525,7 +527,7 @@ func (s *Store) describe(r record) Info {
 			groups[e.Group] = true
 		}
 	}
-	i.Groups, i.Shown, i.Label = len(groups), Shown(r.URL), r.Name
+	i.Groups, i.Shown, i.Label, i.Slots = len(groups), Shown(r.URL), r.Name, 1+len(r.Nested)
 	if i.Label == "" {
 		i.Label = i.Shown
 	}

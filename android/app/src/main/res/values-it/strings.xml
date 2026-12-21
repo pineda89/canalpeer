@@ -124,7 +124,7 @@
     <string name="lists_channels">%1$d canali · %2$d gruppi</string>
     <string name="lists_unsupported">Voci non supportate: %d</string>
     <string name="lists_ok">Aggiornata · %s</string>
-    <string name="lists_down">Non raggiungibile da %s</string>
+    <string name="lists_down">Non raggiungibile da %1$s · %2$s</string>
     <string name="lists_never">Non scaricata · %s</string>
     <string name="lists_nested_failed">Lista collegata %1$s · %2$s</string>
     <string name="lists_err_unreachable">nessuna risposta</string>

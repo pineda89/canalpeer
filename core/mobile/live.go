@@ -19,7 +19,8 @@ import (
 
 const (
 	liveBudget      = 20 * time.Second // how long Live may block
-	liveRequest     = 4 * time.Second  // one HTTP scrape, so a hanging tracker leaves budget for the rest
+	liveRequest     = 4 * time.Second  // one HTTP request, so a hanging tracker leaves budget for the rest
+	liveReserve     = 8 * time.Second  // of the budget, kept for the announce fallback
 	livePace        = 3 * time.Second  // background resolution: one id at most this often
 	liveConcurrency = 4                // trackers scraped, or channels announced, at once
 	announceWant    = 200
@@ -32,7 +33,9 @@ type liveDeps struct {
 	local    func(id string) (ace.Descriptor, bool)
 	queue    func(id string)
 	budget   time.Duration
-	request  time.Duration
+	request  time.Duration // HTTP request cap
+	udp      time.Duration // UDP request cap
+	reserve  time.Duration // budget the scrapes leave to the announces
 }
 
 // bgCacheDir is the cacheDir of the latest Live call: the apps always pass
@@ -63,6 +66,8 @@ func liveDefaults(cacheDir string) liveDeps {
 		queue:   bg.add,
 		budget:  liveBudget,
 		request: liveRequest,
+		udp:     2*ace.TrackerTimeout + time.Second, // one lost packet is retried
+		reserve: liveReserve,
 	}
 }
 
@@ -115,13 +120,15 @@ func live(dataDir string, deps liveDeps) string {
 			byTracker[t] = append(byTracker[t], i)
 		}
 	}
-	parallel(ctx, len(trackers), func(n int) {
+	sctx, scancel := context.WithTimeout(ctx, deps.budget-deps.reserve)
+	defer scancel()
+	parallel(sctx, len(trackers), func(n int) {
 		idx := byTracker[trackers[n]]
 		hashes := make([][20]byte, len(idx))
 		for j, i := range idx {
 			hashes[j] = chans[i].d.InfoHash
 		}
-		rctx, rcancel := deps.limit(ctx, trackers[n])
+		rctx, rcancel := deps.limit(sctx, trackers[n])
 		defer rcancel()
 		counts, err := deps.scrape(rctx, trackers[n], hashes)
 		if err != nil || len(counts) != len(idx) {
@@ -199,11 +206,11 @@ func live(dataDir string, deps liveDeps) string {
 	return string(b)
 }
 
-// limit bounds one request to an HTTP tracker by deps.request. UDP keeps the
-// budget: it retries a lost packet only after ace.TrackerTimeout.
+// limit bounds one tracker request: UDP long enough for one retry, which
+// comes only after ace.TrackerTimeout; HTTP shorter.
 func (deps liveDeps) limit(ctx context.Context, tracker string) (context.Context, context.CancelFunc) {
 	if strings.HasPrefix(tracker, "udp:") {
-		return context.WithCancel(ctx)
+		return context.WithTimeout(ctx, deps.udp)
 	}
 	return context.WithTimeout(ctx, deps.request)
 }

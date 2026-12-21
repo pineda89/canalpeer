@@ -89,6 +89,8 @@ func fakeLive(local map[string]ace.Descriptor, peers map[byte]int) liveDeps {
 		queue:   func(string) {},
 		budget:  5 * time.Second,
 		request: liveRequest,
+		udp:     2*ace.TrackerTimeout + time.Second,
+		reserve: time.Second,
 	}
 }
 
@@ -426,7 +428,7 @@ func TestLiveHangingTrackerTimesOutAlone(t *testing.T) {
 func TestLiveUDPRetryOutlastsRequestLimit(t *testing.T) {
 	dir := listsDir(t, m3u("A="+cid(1)))
 	d := fakeLive(map[string]ace.Descriptor{cid(1): desc(1, "udp://slow/announce")}, nil)
-	d.budget, d.request = 2*time.Second, 100*time.Millisecond
+	d.budget, d.request, d.udp, d.reserve = 2*time.Second, 100*time.Millisecond, time.Second, 500*time.Millisecond
 	d.scrape = func(ctx context.Context, _ string, _ [][20]byte) ([]int, error) {
 		select {
 		case <-time.After(300 * time.Millisecond): // first packet lost, retry answers
@@ -437,5 +439,37 @@ func TestLiveUDPRetryOutlastsRequestLimit(t *testing.T) {
 	}
 	if r := runLive(t, dir, d); len(r.Channels) != 1 || r.Channels[0].Peers != 3 {
 		t.Fatalf("%+v", r)
+	}
+}
+
+// Scaled down from 20 s budget, 11 s UDP cap, 8 s reserve: a UDP tracker
+// that never answers is dropped at its cap, and the announce fallback still
+// gets the reserve.
+func TestLiveDeadUDPTrackerLeavesAnnounceBudget(t *testing.T) {
+	dir := listsDir(t, m3u("A="+cid(1)))
+	d := fakeLive(map[string]ace.Descriptor{cid(1): desc(1, "udp://dead/announce")}, nil)
+	d.budget, d.udp, d.reserve = 2*time.Second, 1100*time.Millisecond, 800*time.Millisecond
+	start := time.Now()
+	var abandoned atomic.Int64
+	d.scrape = func(ctx context.Context, _ string, _ [][20]byte) ([]int, error) {
+		<-ctx.Done()
+		abandoned.Store(int64(time.Since(start)))
+		return nil, ctx.Err()
+	}
+	d.announce = func(ctx context.Context, _ string, _ [20]byte) (int, error) {
+		if ctx.Err() != nil {
+			return 0, ctx.Err()
+		}
+		return 8, nil
+	}
+	r := runLive(t, dir, d)
+	if len(r.Channels) != 1 || r.Channels[0].Peers != 8 {
+		t.Fatalf("%+v", r)
+	}
+	if a := time.Duration(abandoned.Load()); a < time.Second || a > 1200*time.Millisecond {
+		t.Fatalf("UDP scrape abandoned after %v", a)
+	}
+	if e := time.Since(start); e > d.budget {
+		t.Fatalf("took %v", e)
 	}
 }

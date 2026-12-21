@@ -97,7 +97,7 @@ object Updater {
     fun offer(activity: Activity, release: Release, onProgress: (Int) -> Unit = {}, onDone: (Boolean) -> Unit = {}) {
         if (activity.isFinishing) return
         AlertDialog.Builder(activity)
-            .setMessage(activity.getString(R.string.update_available, release.name, BuildConfig.VERSION_NAME))
+            .setMessage(activity.getString(R.string.update_available, release.name))
             .setPositiveButton(R.string.update_install) { _, _ ->
                 // Before Android 8 the global "unknown sources" switch rules, and it is
                 // on: that is how CanalPeer itself got installed.

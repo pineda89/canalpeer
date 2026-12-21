@@ -180,7 +180,7 @@ class PlayerActivity : Activity() {
         val id = try {
             Mobile.normalize(intent.dataString ?: "")
         } catch (e: Exception) {
-            showFailure(getString(R.string.err_bad_link))
+            show(getString(R.string.err_bad_link))
             return
         }
         contentId = id
@@ -193,7 +193,7 @@ class PlayerActivity : Activity() {
             })
         } catch (e: Exception) {
             Log.e(TAG, "start failed", e)
-            showFailure(getString(R.string.err_network))
+            show(getString(R.string.err_network))
             return
         }
         main.post(poll)
@@ -616,14 +616,14 @@ class PlayerActivity : Activity() {
         val overlay = overlayFor(st.phase, paused(), buffering, everReady, bufferingMs, unansweredMs())
         // Paused with the controls up, Play is right there: the message would hide it.
         when (if (overlay == Overlay.PAUSED && controlsShown()) Overlay.NONE else overlay) {
-            Overlay.FAILED -> showFailure(getString(when (st.err) {
+            Overlay.FAILED -> show(getString(when (st.err) {
                 "not_found" -> R.string.err_not_found
                 "no_peers" -> R.string.err_no_peers
                 "no_space" -> R.string.err_no_space
                 "vpn" -> R.string.err_vpn
                 else -> R.string.err_network
             }))
-            Overlay.HUNG -> showFailure(getString(R.string.err_hung))
+            Overlay.HUNG -> show(getString(R.string.err_hung))
             Overlay.RESOLVING -> show(getString(R.string.resolving))
             Overlay.SEARCHING -> show(getString(R.string.searching, st.peers) + via)
             Overlay.PAUSED -> show(getString(R.string.paused))
@@ -644,8 +644,6 @@ class PlayerActivity : Activity() {
         statusView.text = text
         statusView.visibility = View.VISIBLE
     }
-
-    private fun showFailure(text: String) = show(text + "\n\n" + getString(R.string.press_back))
 
     private fun logCut(cut: Cut) {
         if (!BuildConfig.DEBUG) return // read with adb run-as, which only a debug build allows

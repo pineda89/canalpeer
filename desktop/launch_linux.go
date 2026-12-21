@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"runtime"
 	"sync"
@@ -45,14 +46,17 @@ var gtk struct {
 
 // The page calls these like the WebView2 bindings on Windows.
 const linuxBridge = `
-window.cpPost = (fn, arg) => window.webkit.messageHandlers.cp.postMessage(JSON.stringify({fn, arg}));
+window.cpPost = (fn, arg, n) => window.webkit.messageHandlers.cp.postMessage(JSON.stringify({fn, arg, n}));
 window.cpWatch = t => new Promise(r => { window._cpResolve = r; cpPost('watch', t); });
 window.cpDownload = () => cpPost('download', '');
 window.cpLicenses = () => cpPost('licenses', '');
 window.cpForget = id => cpPost('forget', id);
 window.cpSetVpn = m => cpPost('setVpn', m);
 window.cpSetUpload = l => cpPost('setUpload', l);
-window.cpSetEngine = m => new Promise(r => { window._cpResolve = r; cpPost('setEngine', m); });`
+window.cpSetEngine = m => new Promise(r => { window._cpResolve = r; cpPost('setEngine', m); });
+window._cpN = 0; window._cpWait = {};
+window._cpListsDone = (n, r) => { const f = window._cpWait[n]; delete window._cpWait[n]; if (f) f(r); };
+window.cpLists = req => new Promise(r => { const n = ++window._cpN; window._cpWait[n] = r; cpPost('lists', req, n); });`
 
 // GTK must start on the main thread, which runMain keeps.
 func init() { runtime.LockOSThread() }
@@ -148,7 +152,10 @@ var destroyCallback = purego.NewCallback(func(widget, data uintptr) uintptr {
 })
 
 var messageCallback = purego.NewCallback(func(manager, result, data uintptr) uintptr {
-	var msg struct{ Fn, Arg string }
+	var msg struct {
+		Fn, Arg string
+		N       int
+	}
 	if json.Unmarshal([]byte(gtk.jsValueString(gtk.resultValue(result))), &msg) != nil {
 		return 0
 	}
@@ -170,6 +177,16 @@ var messageCallback = purego.NewCallback(func(manager, result, data uintptr) uin
 	case "setEngine":
 		reply, _ := json.Marshal(h.setEngine(msg.Arg))
 		gtk.webViewRunJS(linuxLauncher.view, "window._cpResolve("+string(reply)+")", 0, 0, 0)
+	case "lists": // off the GTK thread: a download takes seconds; each reply resolves its own request
+		v := linuxLauncher.view
+		go func() {
+			reply, _ := json.Marshal(h.lists(msg.Arg))
+			onGtk(func() {
+				if linuxLauncher.view == v && v != 0 { // not a closed window's
+					gtk.webViewRunJS(v, fmt.Sprintf("window._cpListsDone(%d,%s)", msg.N, reply), 0, 0, 0)
+				}
+			})
+		}()
 	}
 	return 0
 })
@@ -191,7 +208,7 @@ func webViewOpener(string) windowOpener {
 			w := gtk.windowNew(0)
 			gtk.windowSetTitle(w, "CanalPeer")
 			gtk.windowSetIconName(w, "canalpeer")
-			gtk.windowSetSize(w, 480, 680)
+			gtk.windowSetSize(w, 1040, 680)
 			gtk.windowSetPosition(w, 1) // centre
 			gtk.containerAdd(w, v)
 			linuxLauncher.window, linuxLauncher.view, linuxLauncher.h, linuxLauncher.closed = w, v, h, closed

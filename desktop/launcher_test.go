@@ -1,6 +1,8 @@
 package main
 
 import (
+	"html"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -80,13 +82,6 @@ func TestLauncherSettingsPanel(t *testing.T) {
 			t.Errorf("launcher page lacks %q", want)
 		}
 	}
-	// Closable without Esc: a ✕ in the panel and a click outside it; the ⚙ stays above the panel.
-	for _, want := range []string{`id="settingsclose"`, `getElementById("settingsclose").addEventListener("click", () => showPanel(false))`,
-		"!panel.contains(e.target)", "z-index: 2"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("settings panel lacks the close affordance %q", want)
-		}
-	}
 	if strings.Contains(page, `class="opt on" data-mode="auto"`) || strings.Contains(page, `class="opt on" data-mode="off"`) {
 		t.Error("more than one mode marked")
 	}
@@ -135,5 +130,48 @@ func TestLauncherUpload(t *testing.T) {
 	page = launcherHTML(launcherView{Version: "1.1.0", Vpn: "auto"}) // no setting
 	if !strings.Contains(page, `step="1" value="5"`) || !strings.Contains(page, ">Unlimited</output>") {
 		t.Error("no setting does not read Unlimited")
+	}
+}
+
+// The guide's tree: the fixed nodes around the lists.
+func TestLauncherHasGuideTree(t *testing.T) {
+	page := launcherHTML(launcherView{Version: "1.1.0"})
+	for _, want := range []string{"Open link", "Live", "Recent", "Search", "Manage lists", "Settings", "cpLists("} {
+		if !strings.Contains(page, want) {
+			t.Errorf("launcher page lacks %q", want)
+		}
+	}
+}
+
+// Nav is data for the script: a JS string, whatever the channel's name holds.
+func TestLauncherRestoresNav(t *testing.T) {
+	nav := `{"node":"[\"l1\",\"G</script><script>alert(1)</script>\"]","id":"abc"}`
+	page := launcherHTML(launcherView{Version: "1.1.0", Nav: nav})
+	if strings.Contains(page, "<script>alert(1)") || strings.Count(page, "</script>") != 1 {
+		t.Fatal("Nav broke out of the script")
+	}
+	m := regexp.MustCompile(`const nav = ("(?:[^"\\]|\\.)*");`).FindStringSubmatch(page)
+	if m == nil {
+		t.Fatal("Nav not rendered as a JS string")
+	}
+	if page := launcherHTML(launcherView{Version: "1.1.0"}); !strings.Contains(page, `const nav = "";`) {
+		t.Error("no Nav is not an empty string")
+	}
+}
+
+// Recent rows carry their channel for the play context, escaped.
+func TestLauncherRecentRowsCarryIDs(t *testing.T) {
+	page := launcherHTML(launcherView{Version: "1.1.0", Recent: []recentRow{
+		{ID: "f16d68fa5ff64f3894a45062ca28e4e66f142c6a", Name: `Uno "<b>"`, Short: "f16d…2c6a", Ago: "2 h ago"},
+		{ID: "eab7aeef0218ce8b0752e596e4792b69eda4df5e", Name: "Dos", Short: "eab7…df5e", Ago: "yesterday"},
+	}})
+	for _, want := range []string{
+		`data-id="f16d68fa5ff64f3894a45062ca28e4e66f142c6a" data-name="Uno &#34;&lt;b&gt;&#34;"`,
+		`data-id="eab7aeef0218ce8b0752e596e4792b69eda4df5e" data-name="Dos"`,
+		`op: "play"`, `{t: "recent"}`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("launcher page lacks %s", html.EscapeString(want))
+		}
 	}
 }

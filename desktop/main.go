@@ -23,6 +23,9 @@ import (
 // -ldflags "-X main.version=…" (scripts/package-desktop.sh).
 var version = "0.0.0"
 
+// guideZap is where in the guide the playing channel was chosen.
+var guideZap zapContext
+
 func main() {
 	runMain(func() { os.Exit(app()) })
 }
@@ -127,6 +130,7 @@ func app() int {
 		}
 	}
 	play := func(link string, links <-chan string) ending {
+		guideZap.keepFor(link) // a link typed or from outside has no place in the guide
 		return playOnce(bin, link, links, conf, script, data, version, up)
 	}
 	var launch launchFunc
@@ -145,6 +149,7 @@ func app() int {
 			v.Vpn, v.VpnInUse = s.Vpn, mobile.VpnInUse()
 			v.Engine, v.EngineNote = s.Engine, engine.note()
 			v.Upload = s.Upload
+			v.Nav = guideZap.nav()
 			return v
 		}
 		download := func() {
@@ -170,7 +175,8 @@ func app() int {
 			func(level string) {
 				saveUpload(data, level)
 				mobile.SetUpload(level)
-			})
+			},
+			func(req string) string { return listsOp(data, &guideZap, req) })
 	}
 	runFlow(first, links, launch, play)
 	if s := up.staged(); s != nil {

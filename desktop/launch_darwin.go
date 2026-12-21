@@ -39,6 +39,8 @@ func goLauncherMessage(fn, arg *C.char) *C.char {
 		h.setUpload(C.GoString(arg))
 	case "setEngine":
 		reply = h.setEngine(C.GoString(arg))
+	case "lists": // called off the main thread: a download takes seconds
+		reply = h.lists(C.GoString(arg))
 	}
 	return C.CString(reply) // freed by the caller
 }

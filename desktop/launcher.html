@@ -15,16 +15,14 @@
 html, body { margin: 0; height: 100%; }
 body {
   background: var(--bg); color: var(--text); font: 16px/1.4 Outfit, system-ui, sans-serif;
-  display: flex; flex-direction: column; align-items: center; padding: 24px;
+  display: grid; grid-template-columns: 260px 1fr; overflow: hidden;
   user-select: none; -webkit-user-select: none; cursor: default;
 }
-.grow { flex: 1; }
-.mark { width: 96px; height: 96px; }
-.mark svg { width: 100%; height: 100%; }
-h1 { margin: 0 0 8px; font-size: 34px; font-weight: 400; color: var(--ink); }
-h1 b { font-weight: 700; color: var(--accent); }
-.tag { color: var(--muted); font-size: 15px; margin-bottom: 40px; }
-form { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 12px; }
+button {
+  font: inherit; font-weight: 600; color: var(--on-accent); background: var(--accent);
+  min-height: 48px; border: 0; border-radius: 8px; cursor: pointer;
+}
+button:active { opacity: 0.8; }
 input {
   font: inherit; color: var(--text); background: var(--panel); min-height: 48px; padding: 0 14px;
   border: 1px solid var(--line); border-radius: 8px; outline: none; user-select: text; -webkit-user-select: text;
@@ -32,96 +30,171 @@ input {
 input::placeholder { color: var(--muted); }
 input:focus { border-color: var(--accent); }
 input.bad { border-color: var(--err); }
+.side { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); }
+.tree { flex: 1; overflow-y: auto; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; }
+.node {
+  min-height: 40px; padding: 0 10px; text-align: left; font-weight: 400; color: var(--text); background: none;
+  border: 2px solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0;
+}
+.node.sub { padding-left: 34px; color: var(--muted); font-size: 15px; }
+.node.on { background: var(--line); }
+.node:focus-visible, .node:focus { border-color: var(--accent); outline: none; }
+.node.dim { color: var(--muted); }
+.banner { margin: 8px; padding: 10px; font-size: 14px; border: 1px solid var(--accent); border-radius: 8px; }
+.banner a { color: var(--accent); font-weight: 600; cursor: pointer; margin-left: 6px; }
+.notes { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; max-height: 160px; overflow-y: auto; }
+.notes li { margin-top: 4px; }
+.pane { display: none; min-width: 0; min-height: 0; }
+.pane.shown { display: flex; flex-direction: column; }
+/* Open link */
+#p-open { align-items: center; padding: 24px; overflow-y: auto; }
+.grow { flex: 1; }
+.mark { width: 96px; height: 96px; }
+.mark svg { width: 100%; height: 100%; }
+h1 { margin: 0 0 8px; font-size: 34px; font-weight: 400; color: var(--ink); }
+h1 b { font-weight: 700; color: var(--accent); }
+.tag { color: var(--muted); font-size: 15px; margin-bottom: 40px; }
+form { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 12px; }
 .error { color: var(--err); font-size: 13px; display: none; }
 .error.shown { display: block; }
-button {
-  font: inherit; font-weight: 600; color: var(--on-accent); background: var(--accent);
-  min-height: 48px; border: 0; border-radius: 8px; cursor: pointer;
+footer { color: var(--muted); font-size: 13px; display: flex; gap: 12px; }
+footer a { color: var(--muted); cursor: pointer; text-decoration: underline; }
+/* Channel panes */
+.head { display: flex; align-items: center; gap: 12px; padding: 18px 20px 8px; }
+.head h2 { margin: 0; font-size: 20px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#q { margin: 0 20px 8px; }
+.rows { flex: 1; overflow-y: auto; padding: 0 12px 16px; }
+.ch {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 6px 10px;
+  background: none; color: var(--text); font-weight: 400; text-align: left; border: 2px solid transparent;
 }
-button:active { opacity: 0.8; }
-.banner {
-  width: 100%; max-width: 420px; padding: 12px; text-align: center; font-size: 15px;
-  border: 1px solid var(--accent); border-radius: 8px;
-}
-.banner a { color: var(--accent); font-weight: 600; cursor: pointer; margin-left: 6px; }
-.notes { margin: 8px 0 0; padding-left: 18px; text-align: left; color: var(--muted); font-size: 14px; }
-.notes li { margin-top: 4px; }
-.recent { width: 100%; max-width: 420px; margin-top: 24px; }
-.recent h2 { margin: 0 0 6px; font-size: 13px; font-weight: 400; color: var(--muted); }
+.ch:focus, .ch:focus-visible { border-color: var(--accent); outline: none; }
+.ch:hover { background: var(--panel); }
+.logo, .initial { width: 40px; height: 40px; flex-shrink: 0; border-radius: 6px; }
+.logo { object-fit: contain; }
+.initial { background: var(--panel); color: var(--muted); display: flex; align-items: center; justify-content: center; font-weight: 600; }
+.ch .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.peers { color: var(--muted); font-size: 14px; min-width: 40px; text-align: right; }
+.empty { color: var(--muted); padding: 8px 22px; }
+.empty:empty { display: none; }
+/* Recent (server-rendered rows) */
+.recent { flex: 1; overflow-y: auto; padding: 0 12px 16px; }
 .row { display: flex; gap: 6px; margin-top: 6px; }
 .row .play {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 14px; min-height: 48px;
   background: var(--panel); color: var(--text); font-weight: 400; text-align: left; border: 2px solid transparent;
 }
-.row .play:focus-visible { border-color: var(--accent); outline: none; }
+.row .play:focus, .row .play:focus-visible { border-color: var(--accent); outline: none; }
 .row .names { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .row .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .id { font: 12px ui-monospace, Menlo, Consolas, monospace; color: var(--muted); cursor: copy; align-self: flex-start; }
 .row .id:hover { color: var(--accent); }
 .row .ago { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .row .x { width: 48px; background: none; color: var(--muted); font-weight: 400; border: 2px solid transparent; }
-.row .x:hover, .row .x:focus-visible { color: var(--text); border-color: var(--accent); outline: none; }
-footer { color: var(--muted); font-size: 13px; display: flex; gap: 12px; }
-footer a { color: var(--muted); cursor: pointer; text-decoration: underline; }
-.gear {
-  position: fixed; top: 12px; right: 12px; width: 44px; min-height: 44px; font-size: 22px; font-weight: 400;
-  background: none; color: var(--muted); border: 2px solid transparent; z-index: 2; /* above the open panel */
+.row .x:hover, .row .x:focus-visible, .row .x:focus { color: var(--text); border-color: var(--accent); outline: none; }
+/* Manage lists */
+#p-manage .cards { flex: 1; overflow-y: auto; padding: 0 20px 16px; display: flex; flex-direction: column; gap: 10px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.card .label { font-size: 17px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.card .counts, .card .details { color: var(--muted); font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
+.card .status { font-size: 14px; color: var(--accent); }
+.card .status.down { color: var(--err); }
+.acts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.ghost {
+  min-height: 40px; padding: 0 14px; font-weight: 400; font-size: 15px; background: var(--bg); color: var(--text);
+  border: 2px solid var(--line);
 }
-.gear:hover, .gear:focus-visible { color: var(--text); border-color: var(--accent); outline: none; }
-.settings {
-  position: fixed; top: 0; right: 0; bottom: 0; width: 48%; padding: 24px 16px; display: none;
-  background: var(--panel); border-left: 1px solid var(--line); flex-direction: column; gap: 10px; z-index: 1;
-}
-.settings.open { display: flex; }
-.settings h2 { margin: 0 0 8px; font-size: 20px; font-weight: 600; color: var(--ink); display: flex; align-items: center; }
-.settings .close {
-  margin-left: auto; width: 40px; min-height: 40px; font-size: 18px; font-weight: 400;
-  background: none; color: var(--muted); border: 2px solid transparent;
-}
-.settings .close:hover, .settings .close:focus-visible { color: var(--text); border-color: var(--accent); outline: none; }
-.settings h3 { margin: 0; font-size: 15px; font-weight: 600; }
-.settings .opts { display: flex; flex-wrap: wrap; gap: 6px; }
-.settings .opt {
+.ghost:focus, .ghost:focus-visible { border-color: var(--accent); outline: none; }
+.ghost.danger { color: var(--err); }
+.foot { display: flex; gap: 8px; padding: 4px 20px 20px; }
+.foot button { padding: 0 18px; }
+.foot button:focus-visible, .foot button:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+/* Dialog */
+.veil { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; z-index: 5; }
+.veil.open { display: flex; }
+.dialog { width: min(560px, 90vw); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+.dialog h3 { margin: 0; font-size: 19px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.dialog .msg { color: var(--muted); font-size: 14px; }
+.dialog .acts { justify-content: flex-end; }
+.dialog .acts button { min-width: 96px; }
+/* Settings */
+#settings { padding: 18px 20px; gap: 10px; max-width: 560px; overflow-y: auto; }
+#settings h2 { margin: 0 0 8px; font-size: 20px; font-weight: 600; color: var(--ink); }
+#settings h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.opt {
   flex: 1; min-height: 40px; padding: 0 8px; font-size: 14px; font-weight: 400;
   background: var(--bg); color: var(--text); border: 2px solid var(--line);
 }
-.settings .opt.on { color: var(--accent); border-color: var(--accent); font-weight: 600; }
-.settings .opt:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-.settings .help, .settings .inuse { color: var(--muted); font-size: 13px; }
-.settings .inuse { color: var(--accent); }
-.settings .busy { color: var(--err); font-size: 13px; }
-.settings .busy:empty { display: none; }
-.settings .upload { display: flex; align-items: center; gap: 12px; }
-.settings .upload input { flex: 1; min-height: 40px; margin: 0; accent-color: var(--accent); }
-.settings .upload input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
-.settings .upload output { min-width: 72px; text-align: right; font-size: 14px; color: var(--accent); font-weight: 600; }
+.opt.on { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+.opt:focus-visible, .opt:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+.help, .inuse { color: var(--muted); font-size: 13px; }
+.inuse { color: var(--accent); }
+.busy { color: var(--err); font-size: 13px; }
+.busy:empty { display: none; }
+.upload { display: flex; align-items: center; gap: 12px; }
+.upload input { flex: 1; min-height: 40px; margin: 0; accent-color: var(--accent); }
+.upload input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.upload output { min-width: 72px; text-align: right; font-size: 14px; color: var(--accent); font-weight: 600; }
 </style>
 </head>
 <body>
-<div class="grow"></div>
-<div class="mark">{{.Mark}}</div>
-<h1>canal<b>peer</b></h1>
-<div class="tag">P2P video player</div>
-<form id="f">
-  <input id="link" autofocus spellcheck="false" autocomplete="off" placeholder="Content ID or acestream:// link">
-  <div id="error" class="error">Invalid ID or link</div>
-  <button type="submit">Watch</button>
-</form>
-{{if .Recent}}<section class="recent" id="recent">
-  <h2>Recent</h2>
-  {{range .Recent}}<div class="row" data-id="{{.ID}}">
-    <button class="play" type="button" title="Watch"><span class="names"><span class="name">{{.Name}}</span><span class="id" title="Copy the acestream:// link">{{.Short}}</span></span><span class="ago">{{.Ago}}</span></button>
-    <button class="x" type="button" title="Remove" aria-label="Remove">✕</button>
-  </div>{{end}}
-</section>{{end}}
-<div class="grow"></div>
-{{if .Banner}}<div class="banner">{{.Banner}}{{if eq .BannerAction "download"}}<a onclick="cpDownload()">Download</a>{{end}}
-{{if .Notes}}<ul class="notes">{{range .Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>
-<div class="grow"></div>{{end}}
-<footer><span>Version {{.Version}}</span><a onclick="cpLicenses()">Licenses</a></footer>
-<button class="gear" id="gear" type="button" title="Settings" aria-label="Settings" aria-controls="settings">⚙</button>
-<aside class="settings" id="settings" aria-label="Settings">
-  <h2>Settings<button class="close" id="settingsclose" type="button" title="Close" aria-label="Close">✕</button></h2>
+<div class="side">
+  <nav class="tree" id="tree" data-arrows=".node">
+    <button class="node" type="button" data-node="open">▶&nbsp; Open link</button>
+    <button class="node" type="button" data-node="live">●&nbsp; Live</button>
+    <button class="node" type="button" data-node="recent">↺&nbsp; Recent</button>
+    <button class="node" type="button" data-node="search">⌕&nbsp; Search</button>
+    <div id="treelists" style="display: contents"></div>
+    <button class="node" type="button" data-node="manage">☰&nbsp; Manage lists</button>
+    <button class="node dim" type="button" data-node="settings">⚙&nbsp; Settings</button>
+  </nav>
+  {{if .Banner}}<div class="banner">{{.Banner}}{{if eq .BannerAction "download"}}<a onclick="cpDownload()">Download</a>{{end}}
+  {{if .Notes}}<ul class="notes">{{range .Notes}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{end}}
+</div>
+
+<main class="pane" id="p-open">
+  <div class="grow"></div>
+  <div class="mark">{{.Mark}}</div>
+  <h1>canal<b>peer</b></h1>
+  <div class="tag">P2P video player</div>
+  <form id="f">
+    <input id="link" spellcheck="false" autocomplete="off" placeholder="Content ID or acestream:// link">
+    <div id="error" class="error">Invalid ID or link</div>
+    <button type="submit">Watch</button>
+  </form>
+  <div class="grow"></div>
+  <footer><span>Version {{.Version}}</span><a onclick="cpLicenses()">Licenses</a></footer>
+</main>
+
+<main class="pane" id="p-chan">
+  <div class="head"><h2 id="title"></h2></div>
+  <input id="q" spellcheck="false" autocomplete="off" placeholder="Channel name">
+  <div class="empty" id="empty"></div>
+  <div class="rows" id="rows" data-arrows=".ch"></div>
+</main>
+
+<main class="pane" id="p-recent">
+  {{if .Recent}}<div class="head"><h2>Recent</h2></div>
+  <section class="recent" id="recent" data-arrows=".play">
+    {{range .Recent}}<div class="row" data-id="{{.ID}}" data-name="{{.Name}}">
+      <button class="play" type="button" title="Watch"><span class="names"><span class="name">{{.Name}}</span><span class="id" title="Copy the acestream:// link">{{.Short}}</span></span><span class="ago">{{.Ago}}</span><span class="peers"></span></button>
+      <button class="x" type="button" title="Remove" aria-label="Remove">✕</button>
+    </div>{{end}}
+  </section>{{end}}
+</main>
+
+<main class="pane" id="p-manage" data-arrows="button">
+  <div class="head"><h2 id="mhead"></h2></div>
+  <div class="cards" id="cards"></div>
+  <div class="foot">
+    <button type="button" id="madd">Add list</button>
+    <button type="button" class="ghost" id="mall">Refresh all</button>
+  </div>
+</main>
+
+<main class="pane" id="settings" aria-label="Settings" data-arrows=".opt">
+  <h2>Settings</h2>
   <h3>VPN (WARP)</h3>
   <div class="opts" role="group" aria-label="VPN (WARP)">
     <button type="button" class="opt{{if eq .Vpn "auto"}} on{{end}}" data-mode="auto" data-help="Direct; WARP if it fails">Automatic</button>
@@ -142,10 +215,261 @@ footer a { color: var(--muted); cursor: pointer; text-decoration: underline; }
   </div>
   <div class="help" id="enginehelp"></div>
   <div class="busy" id="enginebusy" role="status">{{.EngineNote}}</div>
-</aside>
+</main>
+
+<div class="veil" id="veil">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dtitle">
+    <h3 id="dtitle"></h3>
+    <div class="msg" id="dmsg"></div>
+    <div id="dform" style="display: flex; flex-direction: column; gap: 10px">
+      <input id="dname" spellcheck="false" autocomplete="off" placeholder="Name (optional)">
+      <input id="durl" spellcheck="false" autocomplete="off" placeholder="Link (.m3u)">
+    </div>
+    <div class="error" id="derr"></div>
+    <div class="acts">
+      <button type="button" class="ghost" id="dcancel">Cancel</button>
+      <button type="button" id="dok"></button>
+    </div>
+  </div>
+</div>
+
 <script>
-const field = document.getElementById("link"), error = document.getElementById("error");
-document.getElementById("f").addEventListener("submit", async (e) => {
+// The guide: a tree (fixed nodes, the lists and their groups) and the pane of
+// the node chosen. Its data comes from the core through cpLists (JSON in,
+// JSON out); names come from third-party lists, so rows are built with
+// textContent only.
+const $ = id => document.getElementById(id);
+const req = o => cpLists(JSON.stringify(o)).then(s => JSON.parse(s));
+const nav = {{.Nav}}; // where the playing channel was chosen, "" without one
+
+let lists = [], groups = {}, sel = null, rows = [], peers = {}, live = null, landId = "", load = 0;
+const expanded = new Set(), busy = new Set();
+
+const short = id => id.length <= 8 ? id : id.slice(0, 4) + "…" + id.slice(-4);
+const nameOf = r => r.name || "Unnamed · " + short(r.id);
+const groupName = g => g || "Other";
+const peersText = id => id in peers ? String(peers[id]) : "—";
+// The page's key for a node; Go keeps it as is in the zap context.
+function key(n) {
+  if (n.t === "group") return JSON.stringify([n.list, n.group]);
+  if (n.t === "search") return "search:" + n.q;
+  return n.t;
+}
+function fromKey(k) {
+  if (k.startsWith("[")) { const [list, group] = JSON.parse(k); return {t: "group", list, group}; }
+  if (k.startsWith("search:")) return {t: "search", q: k.slice(7)};
+  return {t: k};
+}
+const same = (a, b) => !!a && !!b && (a.t === "search" ? b.t === "search" : key(a) === key(b));
+
+// The tree.
+function renderTree() {
+  const box = $("treelists");
+  box.textContent = "";
+  for (const l of lists) {
+    const open = expanded.has(l.id);
+    box.append(nodeButton((open ? "▾  " : "▸  ") + l.label, {t: "list", id: l.id}, false));
+    if (open) for (const g of groups[l.id] || []) box.append(nodeButton(groupName(g.name), {t: "group", list: l.id, group: g.name}, true));
+  }
+  markTree();
+}
+function nodeButton(text, n, sub) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "node" + (sub ? " sub" : "");
+  b.textContent = text;
+  b.title = text.trim();
+  b.node = n;
+  return b;
+}
+const treeNodes = () => [...$("tree").querySelectorAll(".node")];
+const nodeOf = b => b.node || {t: b.dataset.node};
+function markTree() {
+  treeNodes().forEach(b => b.classList.toggle("on", same(nodeOf(b), sel)));
+}
+function treeButton(n) { return treeNodes().find(b => same(nodeOf(b), n)); }
+
+$("tree").addEventListener("click", async e => {
+  const b = e.target.closest(".node");
+  if (!b) return;
+  const n = nodeOf(b), keyboard = e.detail === 0; // Enter moves into the pane, a click stays
+  if (n.t === "list") {
+    if (expanded.has(n.id)) expanded.delete(n.id);
+    else { expanded.add(n.id); await loadGroups(n.id); }
+    renderTree();
+    treeButton(n)?.focus();
+    return;
+  }
+  show(n.t === "search" ? {t: "search", q: $("q").value.trim()} : n, keyboard);
+});
+
+async function loadLists() {
+  lists = await req({op: "lists"});
+  if (!Array.isArray(lists)) lists = [];
+  const ids = new Set(lists.map(l => l.id));
+  for (const id of [...expanded]) if (!ids.has(id)) expanded.delete(id);
+  await Promise.all([...expanded].map(loadGroups));
+  renderTree();
+  if (sel?.t === "manage") renderManage();
+}
+async function loadGroups(id) {
+  const g = await req({op: "groups", id});
+  groups[id] = Array.isArray(g) ? g : [];
+}
+
+// The panes.
+const panes = {open: "p-open", recent: "p-recent", manage: "p-manage", settings: "settings"};
+function show(n, focus) {
+  if (!same(n, sel)) landId = landId && focus === "land" ? landId : "";
+  sel = n;
+  markTree();
+  const pane = panes[n.t] || "p-chan";
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("shown", p.id === pane));
+  if (n.t === "manage") renderManage();
+  if (pane !== "p-chan") {
+    if (focus) focusPane();
+    return;
+  }
+  $("q").style.display = n.t === "search" ? "" : "none";
+  if (n.t === "search" && $("q").value.trim() !== n.q) $("q").value = n.q;
+  $("title").textContent = n.t === "live" ? "Live" : n.t === "search" ? "Search" :
+    groupName(n.group) + " · " + (lists.find(l => l.id === n.list)?.label || "");
+  if (n.t === "live") {
+    setRows(liveRows(), {focus});
+    return;
+  }
+  const ticket = ++load;
+  setRows([], {}); // the old pane's rows are not this one's
+  const p = n.t === "search" ? (n.q ? req({op: "search", q: n.q}) : Promise.resolve([])) :
+    req({op: "channels", id: n.list, group: n.group});
+  p.then(r => {
+    if (ticket !== load || !same(n, sel)) return;
+    setRows(Array.isArray(r) ? r : [], {focus});
+  });
+}
+
+const liveRows = () => live?.state === "rows" ? live.channels || [] : [];
+
+// setRows fills the channel pane. poll: same pane, new data; the focus stays on its channel.
+function setRows(r, {focus, poll}) {
+  const box = $("rows"), had = box.contains(document.activeElement);
+  const keepId = poll && had ? rows[+document.activeElement.dataset.i]?.id : "";
+  rows = r;
+  box.textContent = "";
+  r.forEach((c, i) => box.append(channelButton(c, i)));
+  let empty = "";
+  if (!r.length && sel?.t === "live") empty = liveText();
+  if (!r.length && sel?.t === "search" && sel.q) empty = "Nothing found";
+  $("empty").textContent = empty;
+  if (sel?.t === "live" && live?.state === "rows") $("title").textContent = "Live · " + r.length;
+  const want = keepId || landId;
+  let at = want ? r.findIndex(c => c.id === want) : -1;
+  if (landId && at >= 0) landId = "";
+  if (poll && had && at < 0) at = 0;
+  if (at >= 0 || (focus && r.length)) box.children[Math.max(at, 0)].focus({preventScroll: false});
+  else if (focus && sel?.t === "search") $("q").focus();
+  else if (focus) treeButton(sel)?.focus();
+}
+function liveText() {
+  if (!live) return "…";
+  if (live.state === "waiting") return "Looking up " + live.waiting + " channels…";
+  if (live.state === "noData") return "No data from the trackers";
+  return "No viewers";
+}
+function channelButton(c, i) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "ch";
+  b.dataset.i = i;
+  const name = nameOf(c);
+  const img = document.createElement("span");
+  img.className = "initial";
+  img.textContent = name.trim().charAt(0).toUpperCase();
+  if (c.logo) { img.dataset.logo = c.logo; logoSeen.observe(img); }
+  const n = document.createElement("span");
+  n.className = "name";
+  n.textContent = name;
+  n.title = name;
+  const p = document.createElement("span");
+  p.className = "peers";
+  p.textContent = sel?.t === "live" && c.peers ? String(c.peers) : peersText(c.id);
+  b.append(img, n, p);
+  return b;
+}
+$("rows").addEventListener("click", e => {
+  const b = e.target.closest(".ch");
+  if (b) choose(sel, rows, +b.dataset.i);
+});
+// The channel plays in mpv; the zap context is the pane's rows.
+async function choose(n, r, i) {
+  await req({op: "play", node: key(n), rows: r.map(c => ({id: c.id, name: c.name || ""})), index: i});
+  cpWatch(r[i].id);
+}
+
+// Logos: fetched by the core (cached on disk) only for rows on screen, a few at once.
+const logos = new Map(), logoQueue = [];
+let logoActive = 0;
+const logoSeen = new IntersectionObserver(entries => {
+  for (const e of entries) if (e.isIntersecting) { logoSeen.unobserve(e.target); logoQueue.push(e.target); }
+  pumpLogos();
+}, {root: null, rootMargin: "200px"});
+function pumpLogos() {
+  while (logoActive < 6 && logoQueue.length) {
+    const el = logoQueue.shift();
+    if (!el.isConnected) continue;
+    const url = el.dataset.logo;
+    if (!logos.has(url)) logos.set(url, req({op: "logo", url}).then(o => o.url || "", () => ""));
+    logoActive++;
+    logos.get(url).then(src => {
+      logoActive--;
+      if (src && el.isConnected) {
+        const img = document.createElement("img");
+        img.className = "logo";
+        img.alt = "";
+        img.src = src;
+        el.replaceWith(img);
+      }
+      pumpLogos();
+    });
+  }
+}
+
+// Search: as the name is typed.
+let searchTimer = 0;
+$("q").addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => show({t: "search", q: $("q").value.trim()}, false), 300);
+});
+
+// Live: the core answers from its cache and refreshes the stalest behind; poll
+// every 60 s while the window is visible, and again soon while nothing is cached.
+let polling = false, lastPoll = 0, again = 0;
+async function pollLive() {
+  if (polling) return;
+  polling = true;
+  lastPoll = Date.now();
+  try {
+    live = await req({op: "live"});
+  } finally {
+    polling = false;
+  }
+  peers = live.peers || {};
+  clearTimeout(again);
+  if (live.state === "waiting") again = setTimeout(() => { if (!document.hidden) pollLive(); }, 5000);
+  if (sel?.t === "live") setRows(liveRows(), {poll: true});
+  else {
+    document.querySelectorAll("#rows .ch").forEach(b => { b.querySelector(".peers").textContent = peersText(rows[+b.dataset.i].id); });
+  }
+  document.querySelectorAll("#recent .row").forEach(r => { r.querySelector(".peers").textContent = peersText(r.dataset.id); });
+}
+setInterval(() => { if (!document.hidden) pollLive(); }, 60000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && Date.now() - lastPoll >= 60000) pollLive();
+});
+
+// Open link.
+const field = $("link"), error = $("error");
+$("f").addEventListener("submit", async (e) => {
   e.preventDefault();
   const msg = await cpWatch(field.value);
   field.classList.toggle("bad", !!msg);
@@ -153,13 +477,16 @@ document.getElementById("f").addEventListener("submit", async (e) => {
   if (msg) error.textContent = msg;
 });
 field.addEventListener("input", () => { field.classList.remove("bad"); error.classList.remove("shown"); });
-// Recent: a row plays its channel (an id is a valid link), its id copies the
-// whole link, its ✕ forgets it. Ids reach the script through data-id only.
-document.querySelectorAll("#recent .row").forEach(row => {
+
+// Recent: a row plays its channel with the Recent rows as its zap context, its
+// id copies the whole link, its ✕ forgets it. Ids reach the script through data-id only.
+const recentRows = () => [...document.querySelectorAll("#recent .row")];
+recentRows().forEach(row => {
   const id = row.dataset.id, idEl = row.querySelector(".id");
   row.querySelector(".play").addEventListener("click", e => {
     if (e.target === idEl) return;
-    cpWatch(id);
+    const all = recentRows();
+    choose({t: "recent"}, all.map(r => ({id: r.dataset.id, name: r.dataset.name})), all.indexOf(row));
   });
   idEl.addEventListener("click", () => {
     copyText("acestream://" + id);
@@ -170,42 +497,164 @@ document.querySelectorAll("#recent .row").forEach(row => {
   row.querySelector(".x").addEventListener("click", () => {
     cpForget(id);
     const list = row.parentElement;
+    const next = row.nextElementSibling || row.previousElementSibling;
     row.remove();
     if (!list.querySelector(".row")) list.remove();
+    (next?.querySelector?.(".play") || treeButton({t: "recent"}))?.focus();
   });
 });
-// Settings: the ⚙ opens a side panel; arrows move between its options, Enter
-// or a click chooses one (applied at once), Esc closes it.
-const gear = document.getElementById("gear"), panel = document.getElementById("settings");
-const all = [...panel.querySelectorAll(".opt")];
-const opts = [...panel.querySelectorAll("[data-mode]")], help = document.getElementById("vpnhelp");
-const chosen = () => panel.querySelector(".opt.on") || opts[0];
-help.textContent = chosen().dataset.help;
-function showPanel(open) {
-  panel.classList.toggle("open", open);
-  gear.setAttribute("aria-expanded", open);
-  (open ? chosen() : gear).focus();
+// Manage lists.
+const errTexts = {unreachable: "no answer", too_big: "over 4 MB", not_text: "not text", not_a_list: "not a channel list",
+  bad_url: "invalid link", too_many: "20 lists at most", exists: "Already added"};
+const errLine = c => c.startsWith("http_") ? "HTTP " + c.slice(5) : errTexts[c] || "failed";
+function ago(at) {
+  const d = Math.floor(Date.now() / 1000 - at);
+  if (d < 60) return "just now";
+  if (d < 3600) return Math.floor(d / 60) + " min ago";
+  if (d < 86400) return Math.floor(d / 3600) + " h ago";
+  if (d < 2 * 86400) return "yesterday";
+  return Math.floor(d / 86400) + " days ago";
 }
-gear.addEventListener("click", () => showPanel(!panel.classList.contains("open")));
-document.getElementById("settingsclose").addEventListener("click", () => showPanel(false));
-// A click anywhere outside the panel (the ⚙ toggles by itself) closes it.
-document.addEventListener("click", e => {
-  if (panel.classList.contains("open") && !panel.contains(e.target) && !gear.contains(e.target)) showPanel(false);
-});
+const when = at => new Date(at * 1000).toLocaleString(undefined, {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function renderManage(back) {
+  const f = document.activeElement, box = $("cards");
+  back = back || (box.contains(f) ? [f.closest(".card")?.dataset.id, f.dataset.act] : null);
+  $("mhead").textContent = "My lists · " + lists.reduce((s, l) => s + (l.slots || 1), 0) + " of 20";
+  $("mall").style.display = lists.length ? "" : "none";
+  box.textContent = "";
+  for (const l of lists) {
+    const c = el("div", "card");
+    c.dataset.id = l.id;
+    c.append(el("div", "label", l.label), el("div", "counts", l.channels + " channels · " + l.groups + " groups"));
+    const st = el("div", "status");
+    if (busy.has(l.id)) st.textContent = "…";
+    else if (l.status === "fine") st.textContent = "Up to date · " + ago(l.fetchedAt);
+    else if (l.status === "down") st.textContent = "Down since " + when(l.failedSince) + " · " + errLine(l.err);
+    else st.textContent = "Not downloaded · " + errLine(l.err);
+    st.classList.toggle("down", l.status !== "fine" && !busy.has(l.id));
+    c.append(st);
+    const details = [];
+    if (l.label !== l.shown) details.push(l.shown); // a list without a name is already labelled by it
+    if (l.unsupported > 0) details.push("Unsupported entries: " + l.unsupported);
+    for (const b of l.broken || []) details.push("Linked list " + b.shown + " · " + errLine(b.err));
+    if (details.length) c.append(el("div", "details", details.join("\n")));
+    const acts = el("div", "acts");
+    for (const [act, text, fn] of [["refresh", "Refresh", () => refresh([l.id])], ["edit", "Edit", () => editDialog(l)], ["delete", "Delete", () => deleteDialog(l)]]) {
+      const b = el("button", "ghost" + (act === "delete" ? " danger" : ""), text);
+      b.type = "button";
+      b.dataset.act = act;
+      b.addEventListener("click", fn);
+      acts.append(b);
+    }
+    c.append(acts);
+    box.append(c);
+  }
+  if (back && sel?.t === "manage") {
+    const card = [...box.children].find(c => c.dataset.id === back[0]) || box.children[0];
+    (card?.querySelector('[data-act="' + (back[1] || "refresh") + '"]') || $("madd")).focus();
+  }
+}
+// One after the other: each card updates as its list comes.
+async function refresh(ids) {
+  ids = ids.filter(id => !busy.has(id));
+  ids.forEach(id => busy.add(id));
+  renderManage();
+  for (const id of ids) {
+    await req({op: "refresh", id});
+    busy.delete(id);
+    await loadLists();
+  }
+}
+$("mall").addEventListener("click", () => refresh(lists.map(l => l.id)));
+$("madd").addEventListener("click", () => editDialog(null));
+
+// The dialog: add/edit a list, or confirm a delete. Save is the core's: it
+// decides between renaming and downloading again.
+let dialogOk = null, dialogBack = null;
+function openDialog(title, ok, danger, form) {
+  dialogBack = document.activeElement;
+  $("dtitle").textContent = title;
+  $("dok").textContent = ok;
+  $("dok").classList.toggle("ghost", danger);
+  $("dok").classList.toggle("danger", danger);
+  $("dform").style.display = form ? "flex" : "none";
+  $("dmsg").textContent = "";
+  $("derr").classList.remove("shown");
+  $("veil").classList.add("open");
+}
+function closeDialog(back) {
+  $("veil").classList.remove("open");
+  dialogOk = null;
+  (back || dialogBack)?.focus();
+}
+function dialogError(code) {
+  $("derr").textContent = errLine(code);
+  $("derr").classList.add("shown");
+}
+function editDialog(l) {
+  openDialog(l ? "Edit list" : "Add list", "Save", false, true);
+  $("dname").value = l ? l.name : "";
+  $("durl").value = l ? l.url : "";
+  (l ? $("dname") : $("durl")).focus();
+  let saving = false;
+  dialogOk = async () => {
+    if (saving) return;
+    saving = true;
+    $("derr").classList.remove("shown");
+    const url = $("durl").value.trim(), name = $("dname").value.trim();
+    const r = await req(l ? {op: "edit", id: l.id, url, name} : {op: "add", url, name});
+    saving = false;
+    if (r.err) return dialogError(r.err);
+    closeDialog();
+    await loadLists();
+    if (sel?.t === "manage") renderManage([r.id, l ? "edit" : "refresh"]);
+  };
+}
+function deleteDialog(l) {
+  openDialog('Delete "' + l.label + '"?', "Delete", true, false);
+  if (l.channels > 0) $("dmsg").textContent = "Removes its " + l.channels + " channels";
+  $("dcancel").focus();
+  let deleting = false;
+  dialogOk = async () => {
+    if (deleting) return;
+    deleting = true;
+    const r = await req({op: "remove", id: l.id});
+    deleting = false;
+    if (r.err && r.err !== "not_found") return dialogError(r.err); // already gone is done
+    closeDialog($("madd"));
+    await loadLists();
+    if (sel?.t === "manage") renderManage([l.id, "delete"]);
+  };
+}
+$("dok").addEventListener("click", () => dialogOk?.());
+$("dcancel").addEventListener("click", () => closeDialog());
+for (const f of ["dname", "durl"]) $(f).addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); dialogOk?.(); } });
+
+// Settings: arrows move between its options, Enter or a click chooses one (applied at once).
+const panel = $("settings");
+const opts = [...panel.querySelectorAll("[data-mode]")], help = $("vpnhelp");
+const chosen = () => panel.querySelector(".opt.on") || opts[0];
+help.textContent = (panel.querySelector("[data-mode].on") || opts[0]).dataset.help;
 opts.forEach(b => b.addEventListener("click", () => {
   if (b.classList.contains("on")) return; // unchanged: nothing to apply
   opts.forEach(o => o.classList.toggle("on", o === b));
   help.textContent = b.dataset.help;
-  document.getElementById("inuse")?.remove(); // a snapshot of the old mode
+  $("inuse")?.remove(); // a snapshot of the old mode
   cpSetVpn(b.dataset.mode);
 }));
 // Upload: the label follows the slider while dragging; the level is applied on release.
-const upload = document.getElementById("upload"), uploadVal = document.getElementById("uploadval");
+const upload = $("upload"), uploadVal = $("uploadval");
 const uploadLevels = {{.UploadLevels}}, uploadLabels = {{.UploadLabels}};
 upload.addEventListener("input", () => { uploadVal.textContent = uploadLabels[upload.value]; });
 upload.addEventListener("change", () => cpSetUpload(uploadLevels[upload.value]));
-const engineOpts = [...panel.querySelectorAll("[data-engine]")], engineHelp = document.getElementById("enginehelp");
-const engineBusy = document.getElementById("enginebusy");
+const engineOpts = [...panel.querySelectorAll("[data-engine]")], engineHelp = $("enginehelp");
+const engineBusy = $("enginebusy");
 function markEngine(b) {
   engineOpts.forEach(o => o.classList.toggle("on", o === b));
   engineHelp.textContent = b.dataset.help;
@@ -221,12 +670,56 @@ engineOpts.forEach(b => b.addEventListener("click", async () => {
     engineBusy.textContent = msg;
   }
 }));
+
+// Keyboard: ↑/↓ within a list, ←/→ between the tree and the pane, Enter clicks.
+function focusPane() {
+  const n = sel;
+  if (!n) return;
+  if (n.t === "open") return field.focus();
+  if (n.t === "settings") return chosen().focus();
+  if (n.t === "recent") return (document.querySelector("#recent .play") || treeButton(n))?.focus();
+  if (n.t === "manage") return ($("cards").querySelector("button") || $("madd")).focus();
+  if (n.t === "search" && (!rows.length || !$("q").value)) return $("q").focus();
+  $("rows").children[0]?.focus();
+}
 document.addEventListener("keydown", e => {
-  if (!panel.classList.contains("open")) return;
-  if (e.key === "Escape") { e.preventDefault(); showPanel(false); return; }
-  const i = all.indexOf(document.activeElement), d = {ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1}[e.key];
-  if (i >= 0 && d) { e.preventDefault(); all[Math.max(0, Math.min(all.length - 1, i + d))].focus(); }
+  if ($("veil").classList.contains("open")) {
+    if (e.key === "Escape") { e.preventDefault(); closeDialog(); }
+    return;
+  }
+  const a = document.activeElement;
+  const typing = a?.tagName === "INPUT" && a.type !== "range";
+  const inTree = $("tree").contains(a);
+  if (e.key === "ArrowDown" && a === $("q") && rows.length) { e.preventDefault(); $("rows").children[0].focus(); return; }
+  if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !typing) {
+    const box = a?.closest("[data-arrows]");
+    if (!box) return;
+    const items = [...box.querySelectorAll(box.dataset.arrows)].filter(i => i.offsetParent !== null);
+    const i = items.indexOf(a), d = e.key === "ArrowUp" ? -1 : 1;
+    if (i < 0) return;
+    e.preventDefault();
+    if (items[i + d]) items[i + d].focus();
+    else if (d < 0 && a.closest("#rows") && sel?.t === "search") $("q").focus();
+    return;
+  }
+  if (e.key === "ArrowRight" && inTree) { e.preventDefault(); focusPane(); return; }
+  if (e.key === "ArrowRight" && a?.classList.contains("play")) { e.preventDefault(); a.nextElementSibling.focus(); return; }
+  if (e.key === "ArrowLeft" && !inTree && !(typing && a.selectionStart > 0) && a?.type !== "range") {
+    // In Settings Left moves along the options first; from the first it leaves.
+    const i = a?.classList.contains("opt") ? [...panel.querySelectorAll(".opt")].indexOf(a) : -1;
+    if (i > 0) return;
+    if (a?.classList.contains("x")) { e.preventDefault(); a.previousElementSibling.focus(); return; }
+    e.preventDefault();
+    treeButton(sel)?.focus();
+  }
 });
+// Settings options also move with Left/Right, as before.
+panel.addEventListener("keydown", e => {
+  const all = [...panel.querySelectorAll(".opt")], i = all.indexOf(document.activeElement);
+  const d = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+  if (i >= 0 && d && all[i + d]) { e.preventDefault(); e.stopPropagation(); all[i + d].focus(); }
+});
+
 function copyText(text) {
   const ta = document.createElement("textarea");
   ta.value = text;
@@ -235,6 +728,28 @@ function copyText(text) {
   document.execCommand("copy");
   ta.remove();
 }
+
+// Start: on the playing channel's pane, else Live with lists or Open link without.
+(async () => {
+  await loadLists();
+  const at = nav ? JSON.parse(nav) : null;
+  if (at) {
+    const n = fromKey(at.node);
+    if (n.t === "group" && lists.some(l => l.id === n.list)) { expanded.add(n.list); await loadGroups(n.list); renderTree(); }
+    landId = at.id;
+    if (n.t === "recent") {
+      show(n, false);
+      const row = recentRows().find(r => r.dataset.id === at.id);
+      (row?.querySelector(".play") || treeButton(n))?.focus();
+      landId = "";
+    } else show(n, "land");
+  } else {
+    show({t: lists.length ? "live" : "open"}, true);
+  }
+  pollLive();
+  await req({op: "refreshStale"});
+  await loadLists();
+})();
 </script>
 </body>
 </html>

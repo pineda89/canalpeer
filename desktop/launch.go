@@ -9,6 +9,7 @@ type launcherHandlers struct {
 	setVpn    func(mode string)
 	setEngine func(mode string) (note string) // "on" or "off"; note says why it stayed off
 	setUpload func(level string)
+	lists     func(req string) string // the guide's data (listsOp); runs off the UI thread
 }
 
 // launcherWindow is an open launcher: close asks it to go away; closed is
@@ -25,7 +26,7 @@ type windowOpener func(html string, h launcherHandlers) launcherWindow
 // makeLaunch is the launcher's behaviour on every platform: it ends with the
 // first valid link the viewer submits or that arrives from outside, with quit
 // when the viewer closes the window, or with neither when no window could be made.
-func makeLaunch(open windowOpener, view func() launcherView, download, licenses func(), forget, setVpn func(string), setEngine func(string) string, setUpload func(string)) launchFunc {
+func makeLaunch(open windowOpener, view func() launcherView, download, licenses func(), forget, setVpn func(string), setEngine func(string) string, setUpload func(string), lists func(string) string) launchFunc {
 	return func(links <-chan string) (string, bool) {
 		submitted := make(chan string, 1)
 		w := open(launcherHTML(view()), launcherHandlers{
@@ -45,6 +46,7 @@ func makeLaunch(open windowOpener, view func() launcherView, download, licenses 
 			setVpn:    setVpn,
 			setEngine: setEngine,
 			setUpload: setUpload,
+			lists:     lists,
 		})
 		if w.failed {
 			return "", false

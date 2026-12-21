@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"log"
 	"path/filepath"
 	"runtime"
@@ -38,7 +40,7 @@ func webViewOpener(dataDir string) windowOpener {
 				DataPath:  filepath.Join(dataDir, "webview2"),
 				AutoFocus: true,
 				WindowOptions: webview2.WindowOptions{
-					Title: "CanalPeer", Width: 480 * scale / 96, Height: 680 * scale / 96, IconId: 1, Center: true,
+					Title: "CanalPeer", Width: 1040 * scale / 96, Height: 680 * scale / 96, IconId: 1, Center: true,
 				},
 			})
 			ready <- w
@@ -52,6 +54,21 @@ func webViewOpener(dataDir string) windowOpener {
 			w.Bind("cpSetVpn", h.setVpn)
 			w.Bind("cpSetEngine", h.setEngine)
 			w.Bind("cpSetUpload", h.setUpload)
+			// Bound calls run on the UI thread: the guide's requests (a download takes
+			// seconds) run aside and answer through _cpListsDone, each its own.
+			w.Bind("cpListsAsync", func(n int, req string) {
+				go func() {
+					reply, _ := json.Marshal(h.lists(req))
+					select {
+					case <-closed: // the window is gone
+					default:
+						w.Dispatch(func() { w.Eval(fmt.Sprintf("window._cpListsDone(%d,%s)", n, reply)) })
+					}
+				}()
+			})
+			w.Init(`window._cpN = 0; window._cpWait = {};
+window._cpListsDone = (n, r) => { const f = window._cpWait[n]; delete window._cpWait[n]; if (f) f(r); };
+window.cpLists = req => new Promise(r => { const n = ++window._cpN; window._cpWait[n] = r; cpListsAsync(n, req); });`)
 			w.SetHtml(html)
 			w.Run()
 		}()

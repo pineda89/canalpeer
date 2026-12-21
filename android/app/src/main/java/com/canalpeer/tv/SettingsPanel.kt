@@ -216,7 +216,9 @@ class SettingsPanel(
             contentDescription = activity.getString(row.title)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
-                    if (fromUser) view.findViewById<TextView>(R.id.setting_help).text = label(value)
+                    if (!fromUser) return
+                    view.findViewById<TextView>(R.id.setting_help).text = label(value)
+                    if (!bar.isPressed) choose(r, value) // keys, D-pad, TalkBack: no touch release will follow
                 }
                 override fun onStartTrackingTouch(bar: SeekBar) {}
                 override fun onStopTrackingTouch(bar: SeekBar) = choose(r, bar.progress)

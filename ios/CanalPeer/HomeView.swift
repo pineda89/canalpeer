@@ -229,6 +229,7 @@ struct SettingsView: View {
                 Text(t("upload")).font(.outfit(.subheadline, .semibold)).foregroundStyle(Color.muted)
                     .padding(.top, 8)
                 Slider(value: uploadIndex, in: 0...Double(uploadLevels.count - 1), step: 1)
+                    .accessibilityValue(uploadLabel)
                 Text(uploadLabel).font(.outfit(.footnote)).foregroundStyle(Color.ink)
             }
             .padding(24)

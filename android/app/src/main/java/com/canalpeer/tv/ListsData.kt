@@ -64,6 +64,14 @@ fun parseLive(json: String): LiveState = try {
     LiveState.Nobody
 }
 
+/** Every checked channel's peers: absent = never checked, 0 = nobody. */
+fun parsePeers(json: String): Map<String, Int> = try {
+    val o = JSONObject(json).optJSONObject("peers") ?: JSONObject()
+    o.keys().asSequence().associateWith { o.getInt(it) }
+} catch (e: Exception) {
+    emptyMap()
+}
+
 sealed interface ListStatus {
     data class Fine(val fetchedAt: Long) : ListStatus
     data class Down(val since: Long, val err: String) : ListStatus

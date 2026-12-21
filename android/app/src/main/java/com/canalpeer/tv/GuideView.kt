@@ -85,13 +85,6 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     private var load = 0 // the pane's latest request: older answers are dropped
     private var started = false
     private var onScreen = false
-    private var liveBusy = false
-    private val liveTick = object : Runnable {
-        override fun run() {
-            refreshLive()
-            main.postDelayed(this, LIVE_EVERY_MS)
-        }
-    }
 
     private val treeAdapter = object : BaseAdapter() {
         override fun getCount() = treeRows.size
@@ -180,13 +173,13 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
             Mobile.listsRefreshStale(dir)
             main.post { if (onScreen) reload() }
         }
-        main.removeCallbacks(liveTick)
-        liveTick.run()
+        LivePoll.listener = ::onLive
+        LivePoll.poll()
     }
 
     fun close() {
         onScreen = false
-        main.removeCallbacks(liveTick)
+        LivePoll.listener = null
     }
 
     /** Reads the lists and the pane's channels again from the stored copies. */
@@ -365,21 +358,13 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
         LiveState.Nobody, is LiveState.Rows -> activity.getString(R.string.live_none)
     }
 
-    private fun refreshLive() {
-        if (liveBusy) return
-        liveBusy = true
-        thread {
-            val l = parseLive(Mobile.live(dir, activity.cacheDir.absolutePath))
-            main.post {
-                liveBusy = false
-                live = l
-                peers = (l as? LiveState.Rows)?.rows?.associate { it.id to it.peers }.orEmpty()
-                if (shown == Node.Live) setRows(Node.Live, (l as? LiveState.Rows)?.rows.orEmpty(), focus = false)
-                else {
-                    channelAdapter.notifyDataSetChanged()
-                    details(channels.selectedItemPosition)
-                }
-            }
+    private fun onLive(l: LiveState, p: Map<String, Int>) {
+        live = l
+        peers = p
+        if (shown == Node.Live) setRows(Node.Live, (l as? LiveState.Rows)?.rows.orEmpty(), focus = false)
+        else {
+            channelAdapter.notifyDataSetChanged()
+            details(channels.selectedItemPosition)
         }
     }
 

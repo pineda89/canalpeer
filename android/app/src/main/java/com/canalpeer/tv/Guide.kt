@@ -5,7 +5,7 @@ import org.json.JSONArray
 // The guide's navigation, without views: the tree, where it starts, and the
 // context a channel was chosen from (zapping moves through it).
 
-const val LIVE_EVERY_MS = 240_000L
+const val LIVE_EVERY_MS = 60_000L // the core answers from its cache and refreshes the stale behind
 
 sealed interface Node {
     object OpenLink : Node

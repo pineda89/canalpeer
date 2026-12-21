@@ -251,6 +251,16 @@ class PlayerActivity : Activity() {
         if (current?.get() === this) current = null
     }
 
+    override fun onResume() {
+        super.onResume()
+        LivePoll.resume(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        LivePoll.pause()
+    }
+
     // Leaving the screen ends the stream: nothing downloads or uploads in the background.
     override fun onStop() {
         super.onStop()

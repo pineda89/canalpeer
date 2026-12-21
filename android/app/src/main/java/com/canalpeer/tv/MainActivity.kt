@@ -157,6 +157,16 @@ class MainActivity : Activity(), GuideHost {
         guide.openLinkPane.findViewById<TextView>(R.id.phone_hint).text = getString(R.string.phone_hint, url)
     }
 
+    override fun onResume() {
+        super.onResume()
+        LivePoll.resume(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        LivePoll.pause()
+    }
+
     override fun onStop() {
         super.onStop()
         TvReceiver.stop()

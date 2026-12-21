@@ -53,6 +53,12 @@ class ListsDataTest {
         assertEquals(LiveState.Nobody, parseLive("nope"))
     }
 
+    @Test fun peersZeroIsKnownAbsentIsNot() {
+        val p = parsePeers("""{"state":"nobody","channels":[],"peers":{"a":0,"b":4}}""")
+        assertEquals(mapOf("a" to 0, "b" to 4), p)
+        assertEquals(emptyMap<String, Int>(), parsePeers("nope"))
+    }
+
     private fun withStatus(s: String) = parseLists("""[{"id":"a","fetchedAt":100,"failedSince":200,"err":"timeout","status":"$s"}]""")[0]
 
     @Test fun statusFine() = assertEquals(ListStatus.Fine(100), listStatus(withStatus("fine")))

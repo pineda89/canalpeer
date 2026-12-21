@@ -27,25 +27,43 @@ object Logos {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
     }
     private val failed: MutableSet<String> = ConcurrentHashMap.newKeySet() // not an image: the initial stays
-    private val tasks = WeakHashMap<ImageView, Future<*>>() // main thread only
+    // Main thread only. One fetch per URL however many rows show it: offline, each would wait its full timeout on the pool.
+    private val pending = HashMap<String, Pair<Future<*>, MutableSet<ImageView>>>()
+    private val waitingOn = WeakHashMap<ImageView, String>()
 
     /** Shows url's logo in view, the name's initial until it loads or when there is none. */
     fun into(view: ImageView, url: String, name: String) {
-        tasks.remove(view)?.cancel(false) // a recycled row: its old logo is not wanted any more
+        // A recycled row: its old logo is not wanted any more, and nobody else waiting means no fetch.
+        waitingOn.remove(view)?.let { old ->
+            pending[old]?.let { (f, views) ->
+                views.remove(view)
+                if (views.isEmpty()) {
+                    f.cancel(false)
+                    pending.remove(old)
+                }
+            }
+        }
         view.tag = url
         cache.get(url)?.let { view.setImageBitmap(it); return }
         view.setImageDrawable(Initial(name))
         if (url.isEmpty() || url in failed) return
         val dir = view.context.cacheDir.absolutePath
-        tasks[view] = pool.submit {
+        waitingOn[view] = url
+        pending[url]?.let { it.second.add(view); return }
+        val views = mutableSetOf(view)
+        pending[url] = pool.submit {
             // A failed download is the core's to remember (a 4xx) or retry (offline).
             val bytes = try { Mobile.logo(dir, url) } catch (e: Exception) { null }
             val bmp = bytes?.let(::decode)
-            if (bmp == null) { if (bytes != null) failed.add(url) } else {
-                cache.put(url, bmp)
-                main.post { if (view.tag == url) view.setImageBitmap(bmp) }
+            if (bmp == null) { if (bytes != null) failed.add(url) } else cache.put(url, bmp)
+            main.post {
+                if (pending[url]?.second === views) pending.remove(url)
+                for (v in views) {
+                    if (waitingOn[v] == url) waitingOn.remove(v)
+                    if (bmp != null && v.tag == url) v.setImageBitmap(bmp)
+                }
             }
-        }
+        } to views
     }
 
     private fun decode(bytes: ByteArray): Bitmap? {

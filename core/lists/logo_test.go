@@ -76,8 +76,12 @@ func TestLogoNetworkFailureRetried(t *testing.T) {
 		t.Skip("port taken meanwhile:", err)
 	}
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if hits.Add(1) == 1 {
+		switch hits.Add(1) {
+		case 1:
 			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		case 2:
+			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}
 		w.Write([]byte("png"))
@@ -86,6 +90,8 @@ func TestLogoNetworkFailureRetried(t *testing.T) {
 	t.Cleanup(func() { srv.Close() })
 	_, err = Logo(context.Background(), dir, u)
 	wantCode(t, err, "http_503")
+	_, err = Logo(context.Background(), dir, u)
+	wantCode(t, err, "http_429")
 	b, err := Logo(context.Background(), dir, u)
 	if err != nil || string(b) != "png" {
 		t.Fatalf("Logo = %q, %v", b, err)

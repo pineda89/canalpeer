@@ -14,8 +14,8 @@ import (
 const MaxLogoBytes = 512 << 10
 
 // failedLogos remembers, for the process, the logos that are gone for good (a 4xx,
-// too big, a bad link), so a dead logo is asked for once. Offline or a server
-// error is not remembered: the next request tries again.
+// too big, a bad link), so a dead logo is asked for once. Offline, a server error,
+// 408 or 429 is not remembered: the next request tries again.
 var failedLogos sync.Map // url -> error
 
 // Logo returns the image at url, from <cacheDir>/logos when it was fetched
@@ -50,5 +50,6 @@ func Logo(ctx context.Context, cacheDir, url string) ([]byte, error) {
 }
 
 func permanent(err error) bool {
-	return err != errUnreachable && !strings.HasPrefix(err.Error(), "http_5")
+	c := err.Error()
+	return err != errUnreachable && !strings.HasPrefix(c, "http_5") && c != "http_408" && c != "http_429"
 }

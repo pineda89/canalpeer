@@ -16,6 +16,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.util.Rational
+import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
@@ -200,9 +201,7 @@ class PlayerActivity : Activity(), GuideHost {
         }
         contentId = id
         // A link from a phone or a zap: the context holds the channel only if it is one of its rows.
-        Playing.ctx?.let { c ->
-            if (c.rows.getOrNull(c.index)?.id != id) Playing.ctx = c.rows.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { c.copy(index = it) }
-        }
+        Playing.ctx = Playing.ctx?.realign(id)
         session = try {
             Mobile.start(Options().apply {
                 contentID = id
@@ -219,7 +218,9 @@ class PlayerActivity : Activity(), GuideHost {
     }
 
     @Deprecated("Back is the only way out on a TV remote")
-    override fun onBackPressed() = when (backAction(!touch && controlsShown(), updateWaiting, guideShown(), Playing.ctx != null)) {
+    // Nothing playing (a bad link): no guide <-> full screen loop over black, Back leaves.
+    override fun onBackPressed() = when (backAction(!touch && controlsShown(), updateWaiting,
+        guideShown() && playingId() != null, Playing.ctx != null && playingId() != null)) {
         Back.HIDE_CONTROLS -> {
             controls.hide()
             render()
@@ -292,6 +293,7 @@ class PlayerActivity : Activity(), GuideHost {
         guideBox.visibility = View.GONE
         guide.close()
         videoBox.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        sizeText(mini = false)
         render()
     }
 
@@ -304,8 +306,26 @@ class PlayerActivity : Activity(), GuideHost {
             FrameLayout.LayoutParams(mini.width, mini.height).apply { leftMargin = m[0] - r[0]; topMargin = m[1] - r[1] }
         } else FrameLayout.LayoutParams(1, 1)
         val cur = videoBox.layoutParams as FrameLayout.LayoutParams
-        if (cur.width != lp.width || cur.height != lp.height || cur.leftMargin != lp.leftMargin || cur.topMargin != lp.topMargin)
+        if (cur.width != lp.width || cur.height != lp.height || cur.leftMargin != lp.leftMargin || cur.topMargin != lp.topMargin) {
             videoBox.layoutParams = lp
+            sizeText(mini = true)
+        }
+    }
+
+    // In the mini the messages shrink, the status centred and Info stacked at the bottom, so neither covers the other.
+    private fun sizeText(mini: Boolean) {
+        val dp = resources.displayMetrics.density
+        fun px(v: Int) = (v * dp).toInt()
+        statusView.apply {
+            if (mini) setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f) else setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.status_text))
+            setPadding(px(if (mini) 10 else 18), px(if (mini) 6 else 12), px(if (mini) 10 else 18), px(if (mini) 6 else 12))
+            layoutParams = (layoutParams as FrameLayout.LayoutParams).apply { setMargins(px(if (mini) 8 else 24), px(if (mini) 8 else 24), px(if (mini) 8 else 24), px(if (mini) 8 else 24)) }
+        }
+        infoView.apply {
+            if (mini) setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f) else setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.info_text))
+            setPadding(px(if (mini) 6 else 12), px(if (mini) 4 else 12), px(if (mini) 6 else 12), px(if (mini) 4 else 12))
+            layoutParams = (layoutParams as FrameLayout.LayoutParams).apply { bottomMargin = px(if (mini) 4 else 32) }
+        }
     }
 
     fun leave() = toLauncher()
@@ -430,7 +450,7 @@ class PlayerActivity : Activity(), GuideHost {
             return super.dispatchKeyEvent(event)
         }
         // The guide over the video: its own keys first, then the views' (Back comes to onBackPressed).
-        if (guideShown()) return guide.onKey(event) || super.dispatchKeyEvent(event)
+        if (guideShown() && event.keyCode !in MEDIA_KEYS) return guide.onKey(event) || super.dispatchKeyEvent(event)
         // TV with the controls up: the arrows and OK move between and press them, as
         // anywhere in Android; every key keeps them up a while longer.
         if (!touch && controlsShown() && event.keyCode in NAV_KEYS) {
@@ -762,6 +782,8 @@ class PlayerActivity : Activity(), GuideHost {
         File(filesDir, "cuts.jsonl").appendText(line + "\n")
     }
 }
+
+private val MEDIA_KEYS = setOf(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY)
 
 private val NAV_KEYS = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
     KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER)

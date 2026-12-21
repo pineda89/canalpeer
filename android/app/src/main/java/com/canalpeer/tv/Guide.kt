@@ -61,6 +61,12 @@ fun PlayContext.step(delta: Int, zapIndex: (ids: String, index: Int, delta: Int)
     return if (i < 0) null else copy(index = i)
 }
 
+/** The context once id plays: kept if its row is id, moved to id's first row, or null when id is not in it. */
+fun PlayContext.realign(id: String): PlayContext? = when {
+    rows.getOrNull(index)?.id == id -> this
+    else -> rows.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { copy(index = it) }
+}
+
 /** Process-wide: the guide restores from it, the player zaps with it. */
 object Playing {
     var ctx: PlayContext? = null

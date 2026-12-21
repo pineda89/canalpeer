@@ -66,4 +66,12 @@ class GuideTest {
         assertEquals(1, next?.index)
         assertNull(ctx.step(1) { _, _, _ -> -1 })
     }
+
+    // A link from a phone or a zap re-aligns the context on the channel that plays.
+    @Test fun realignKeepsMovesOrDrops() {
+        val ctx = PlayContext(Node.Live, listOf(ch("a"), ch("b"), ch("a")), 2)
+        assertEquals(ctx, ctx.realign("a")) // a zapped duplicate stays where it is
+        assertEquals(1, ctx.realign("b")?.index)
+        assertNull(ctx.realign("z"))
+    }
 }

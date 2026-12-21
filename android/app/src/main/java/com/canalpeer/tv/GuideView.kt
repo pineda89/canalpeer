@@ -236,17 +236,20 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
 
     // Typing a link with a remote is a chore and many TVs open none from a
     // browser: the phone pastes it into the receiver's own page instead.
-    private fun renderPhone() {
+    private fun renderPhone() = io.execute {
         val url = Mobile.receiverURL()
         val qr = if (url.isEmpty()) null else try {
             Mobile.qr(url).let { BitmapFactory.decodeByteArray(it, 0, it.size) }
         } catch (e: Exception) {
             null
         }
-        openLinkPane.findViewById<View>(R.id.phone).visibility = if (qr == null) View.GONE else View.VISIBLE
-        if (qr == null) return
-        openLinkPane.findViewById<ImageView>(R.id.phone_qr).setImageBitmap(qr)
-        openLinkPane.findViewById<TextView>(R.id.phone_hint).text = activity.getString(R.string.phone_hint, url)
+        main.post {
+            openLinkPane.findViewById<View>(R.id.phone).visibility = if (qr == null) View.GONE else View.VISIBLE
+            if (qr != null) {
+                openLinkPane.findViewById<ImageView>(R.id.phone_qr).setImageBitmap(qr)
+                openLinkPane.findViewById<TextView>(R.id.phone_hint).text = activity.getString(R.string.phone_hint, url)
+            }
+        }
     }
 
     /** The player's controls under the mini video: only while something plays. */

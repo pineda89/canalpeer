@@ -56,11 +56,12 @@ object LivePoll {
             val p = o?.let { parsePeers(it) }
             main.post {
                 busy = false
+                val delivered = l != null && p != null && listener != null
+                if (l != null && p != null) listener?.invoke(l, p)
                 if (rerun) {
                     rerun = false
-                    return@post poll()
+                    if (!delivered) return@post poll() // parsed for nobody: the new listener still waits
                 }
-                if (l != null && p != null) listener?.invoke(l, p)
                 // The first refresh lands within its 20 s budget: show it then, not at the next tick.
                 if (l is LiveState.Waiting && resumed > 0) main.postDelayed(again, WAITING_EVERY_MS)
             }

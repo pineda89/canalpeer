@@ -33,6 +33,8 @@
     <string name="unmute">Attiva audio</string>
     <string name="volume">Volume</string>
     <string name="single_audio">Una sola traccia audio</string>
+    <string name="subtitles">Sottotitoli</string>
+    <string name="subtitles_off">No</string>
     <string name="track_n">Traccia %d</string>
     <string name="version">Versione %s</string>
     <string name="update_downloading">Download dell\'aggiornamento…</string>

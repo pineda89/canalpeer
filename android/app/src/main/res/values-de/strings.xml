@@ -33,6 +33,8 @@
     <string name="unmute">Ton einschalten</string>
     <string name="volume">Lautstärke</string>
     <string name="single_audio">Nur eine Tonspur</string>
+    <string name="subtitles">Untertitel</string>
+    <string name="subtitles_off">Aus</string>
     <string name="track_n">Spur %d</string>
     <string name="version">Version %s</string>
     <string name="update_downloading">Update wird heruntergeladen…</string>

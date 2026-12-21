@@ -33,6 +33,8 @@
     <string name="unmute">Activar sonido</string>
     <string name="volume">Volumen</string>
     <string name="single_audio">Única pista de audio</string>
+    <string name="subtitles">Subtítulos</string>
+    <string name="subtitles_off">No</string>
     <string name="track_n">Pista %d</string>
     <string name="version">Versión %s</string>
     <string name="update_downloading">Descargando actualización…</string>

@@ -2,6 +2,7 @@ package com.canalpeer.tv
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.Locale
 
 class SettingsTest {
     @Test fun nextIndexClampsWithoutWrapping() {
@@ -23,5 +24,23 @@ class SettingsTest {
         assertEquals(false, row.choose(1))
         assertEquals(true, row.choose(2))
         assertEquals(listOf(2), sets)
+    }
+
+    @Test fun uploadLevelIndexFallsBackToUnlimited() {
+        assertEquals(2, uploadLevelIndex("1"))
+        assertEquals(5, uploadLevelIndex("weird"))
+        assertEquals(5, uploadLevelIndex(""))
+        assertEquals("off", uploadLevels[0])
+        assertEquals("unlimited", uploadLevels[5])
+    }
+
+    @Test fun uploadLabelWritesTheNumberPerLocale() {
+        fun label(level: String, locale: Locale) = uploadLabel(level, "None", "Unlimited", "%1\$s Mbps", locale)
+        assertEquals("None", label("off", Locale.ENGLISH))
+        assertEquals("Unlimited", label("unlimited", Locale.ENGLISH))
+        assertEquals("0.5 Mbps", label("0.5", Locale.ENGLISH))
+        assertEquals("0,5 Mbps", label("0.5", Locale.forLanguageTag("es")))
+        assertEquals("0,5 Mbps", label("0.5", Locale.GERMAN))
+        assertEquals("3 Mbps", label("3", Locale.forLanguageTag("pt")))
     }
 }

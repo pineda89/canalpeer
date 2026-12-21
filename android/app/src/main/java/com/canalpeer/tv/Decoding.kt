@@ -37,3 +37,10 @@ private const val ENGINE = "engine"
 var Context.engineOn: Boolean
     get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(ENGINE, false)
     set(on) = getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(ENGINE, on).apply()
+
+private const val UPLOAD_LEVEL = "upload_level"
+
+/** How much the app uploads to other viewers: one of [uploadLevels]; "unlimited" by default. */
+var Context.uploadLevel: String
+    get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(UPLOAD_LEVEL, "unlimited") ?: "unlimited"
+    set(level) = getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(UPLOAD_LEVEL, level).apply()

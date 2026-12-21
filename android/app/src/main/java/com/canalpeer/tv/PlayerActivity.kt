@@ -155,6 +155,7 @@ class PlayerActivity : Activity() {
         current = WeakReference(this)
         // A link may open the player straight, the launcher never seen: the route is set before the update check.
         Mobile.setVpn(vpnMode, historyDir())
+        Mobile.setUpload(uploadLevel)
         // Back returns to whatever opened the link; only a waiting update sends the viewer to the launcher.
         Updater.check(this) { updateWaiting = true }
     }

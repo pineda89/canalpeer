@@ -37,6 +37,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         Mobile.setVpn(vpnMode, historyDir()) // before anything goes out, the update check included
+        Mobile.setUpload(uploadLevel)
         Mobile.reportOpen(if (touchDevice(packageManager)) "android" else "android-tv", BuildConfig.VERSION_NAME, vpnMode, historyDir())
         input = findViewById(R.id.input)
         error = findViewById(R.id.error)

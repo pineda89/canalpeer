@@ -2,6 +2,7 @@ package uplimit
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -102,4 +103,63 @@ func TestLimiterNeverReplaced(t *testing.T) {
 	if Limiter() != l {
 		t.Error("Limiter() replaced")
 	}
+}
+
+// spent sets "0.5" and empties the bucket, so the next 64 KiB waits about 1 s.
+func spent(t *testing.T) {
+	reset(t)
+	Set("0.5")
+	if err := Wait(context.Background(), Burst); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// waitAsync starts a Wait for Burst bytes and returns its result channel.
+func waitAsync(ctx context.Context) chan error {
+	done := make(chan error, 1)
+	go func() { done <- Wait(ctx, Burst) }()
+	time.Sleep(50 * time.Millisecond) // let it reserve and sleep
+	return done
+}
+
+func within(t *testing.T, done chan error, want error) {
+	t.Helper()
+	select {
+	case err := <-done:
+		if !errors.Is(err, want) {
+			t.Errorf("Wait = %v, want %v", err, want)
+		}
+	case <-time.After(100 * time.Millisecond):
+		t.Error("Wait not woken within 100 ms")
+	}
+}
+
+func TestOffReturnsErrOff(t *testing.T) {
+	reset(t)
+	Set("off")
+	if err := Wait(context.Background(), 1); err != ErrOff {
+		t.Errorf("Wait = %v, want ErrOff", err)
+	}
+}
+
+func TestOffDuringWaitWakes(t *testing.T) {
+	spent(t)
+	done := waitAsync(context.Background())
+	Set("off")
+	within(t, done, ErrOff)
+}
+
+func TestFasterLevelShortensWait(t *testing.T) {
+	spent(t)
+	done := waitAsync(context.Background())
+	Set("unlimited")
+	within(t, done, nil)
+}
+
+func TestCancelDuringWait(t *testing.T) {
+	spent(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := waitAsync(ctx)
+	cancel()
+	within(t, done, context.Canceled)
 }

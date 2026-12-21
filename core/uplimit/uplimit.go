@@ -4,8 +4,10 @@ package uplimit
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"sync"
-	"sync/atomic"
+	"time"
 
 	"golang.org/x/time/rate"
 )
@@ -24,13 +26,15 @@ var rates = map[string]rate.Limit{
 	"unlimited": rate.Inf,
 }
 
+// ErrOff is Wait's answer while uploading is off.
+var ErrOff = errors.New("uplimit: upload off")
+
 var (
 	limiter = rate.NewLimiter(rate.Inf, Burst)
-	mu      sync.Mutex // keeps level and limit in step under concurrent Set
-	level   atomic.Value
+	mu      sync.Mutex // guards level and changed, and keeps them in step with the limit
+	level   = "unlimited"
+	changed = make(chan struct{}) // closed by Set to wake every Wait
 )
-
-func init() { level.Store("unlimited") }
 
 // Set applies level at once; unknown or empty means "unlimited".
 func Set(l string) {
@@ -41,15 +45,58 @@ func Set(l string) {
 	mu.Lock()
 	defer mu.Unlock()
 	limiter.SetLimit(r)
-	level.Store(l)
+	level = l
+	close(changed)
+	changed = make(chan struct{})
 }
 
-func Level() string { return level.Load().(string) }
+func Level() string {
+	mu.Lock()
+	defer mu.Unlock()
+	return level
+}
 
 func Off() bool { return Level() == "off" }
 
 // Limiter is the one shared limiter, never replaced.
 func Limiter() *rate.Limiter { return limiter }
 
-// Wait blocks until n bytes may be uploaded; nil at once when unlimited.
-func Wait(ctx context.Context, n int) error { return limiter.WaitN(ctx, n) }
+// Wait blocks until n bytes may be uploaded: nil at once when unlimited, ErrOff
+// when off, ctx's error when it ends. A Set during the wait re-reserves at the
+// new rate; rate.Limiter.WaitN would keep the old delay, or block for ever at 0.
+func Wait(ctx context.Context, n int) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		mu.Lock()
+		off, ch := level == "off", changed
+		var r *rate.Reservation
+		if !off {
+			r = limiter.ReserveN(time.Now(), n)
+		}
+		mu.Unlock()
+		if off {
+			return ErrOff
+		}
+		if !r.OK() {
+			return fmt.Errorf("uplimit: %d bytes exceed burst %d", n, Burst)
+		}
+		d := r.Delay()
+		if d == 0 {
+			return nil
+		}
+		t := time.NewTimer(d)
+		select {
+		case <-t.C:
+			return nil
+		case <-ctx.Done():
+			t.Stop()
+			r.Cancel()
+			return ctx.Err()
+		case <-ch:
+			t.Stop()
+			r.Cancel()
+		}
+	}
+}

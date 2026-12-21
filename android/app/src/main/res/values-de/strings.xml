@@ -118,4 +118,35 @@
     <string name="group_none">Andere</string>
     <string name="search_hint">Sendername</string>
     <string name="search_none">Nichts gefunden</string>
+
+    <!-- Gestionar listas -->
+    <string name="lists_count">Meine Listen · %1$d von 20</string>
+    <string name="lists_channels">%1$d Sender · %2$d Gruppen</string>
+    <string name="lists_unsupported">%d nicht unterstützte Einträge</string>
+    <string name="lists_ok">Aktuell · %s</string>
+    <string name="lists_down">Ausgefallen seit %s</string>
+    <string name="lists_never">Nicht geladen · %s</string>
+    <string name="lists_nested_failed">Verknüpfte Liste %1$s · %2$s</string>
+    <string name="lists_err_unreachable">keine Antwort</string>
+    <string name="lists_err_too_big">über 4 MB</string>
+    <string name="lists_err_not_text">kein Text</string>
+    <string name="lists_err_not_a_list">keine Senderliste</string>
+    <string name="lists_err_http">HTTP %s</string>
+    <string name="lists_err_bad_url">ungültiger Link</string>
+    <string name="lists_err_other">fehlgeschlagen</string>
+    <string name="lists_too_many">Höchstens 20 Listen</string>
+    <string name="lists_exists">Bereits hinzugefügt</string>
+    <string name="lists_refresh">Aktualisieren</string>
+    <string name="lists_edit">Bearbeiten</string>
+    <string name="lists_delete">Löschen</string>
+    <string name="lists_add">Liste hinzufügen</string>
+    <string name="lists_refresh_all">Alle aktualisieren</string>
+    <string name="lists_edit_title">Liste bearbeiten</string>
+    <string name="lists_name_hint">Name (optional)</string>
+    <string name="lists_url_hint">Link (.m3u)</string>
+    <string name="lists_save">Speichern</string>
+    <string name="lists_cancel">Abbrechen</string>
+    <string name="lists_delete_title">„%s“ löschen?</string>
+    <string name="lists_delete_body">Entfernt ihre %d Sender</string>
+    <string name="lists_phone_hint">Vom Handy</string>
 </resources>

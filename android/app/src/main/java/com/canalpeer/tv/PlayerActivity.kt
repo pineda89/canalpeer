@@ -88,6 +88,11 @@ class PlayerActivity : Activity(), GuideHost {
     private val failedDecoders = mutableSetOf<String>()
     private lateinit var settings: SettingsPanel
     private val onEngine = { settings.refresh() } // the setting went back to Off behind the panel
+    // A list link from the phone: Gestionar listas, over the video if it was full screen.
+    private val onFill: (String) -> Unit = {
+        if (!guideShown()) showGuide()
+        guide.fill(it)
+    }
     private lateinit var sendSheet: SendSheet
     private var contentId = "" // what Send to TV sends
     private lateinit var guide: GuideView
@@ -179,6 +184,7 @@ class PlayerActivity : Activity(), GuideHost {
     override fun onStart() {
         super.onStart()
         TvReceiver.start(this)
+        TvReceiver.onFill = onFill
         EngineService.observe(onEngine)
         startSession()
     }
@@ -388,6 +394,9 @@ class PlayerActivity : Activity(), GuideHost {
         stopPlayback()
         finish()
         TvReceiver.stop()
+        // The next screen may have set its own already (it starts before this one stops).
+        if (TvReceiver.onFill === onFill) TvReceiver.onFill = null
+        Mobile.receiverFill(false)
         EngineService.unobserve(onEngine)
     }
 

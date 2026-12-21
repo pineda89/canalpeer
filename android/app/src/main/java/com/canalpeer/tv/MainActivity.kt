@@ -14,6 +14,7 @@ class MainActivity : Activity(), GuideHost {
     private lateinit var guide: GuideView
     private lateinit var settings: SettingsPanel
     private val onEngine = { settings.refresh() } // the setting went back to Off behind the panel
+    private val onFill: (String) -> Unit = { guide.fill(it) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,6 +84,7 @@ class MainActivity : Activity(), GuideHost {
     override fun onStart() {
         super.onStart()
         TvReceiver.start(this)
+        TvReceiver.onFill = onFill
         guide.open() // the player may have just added a recent channel
         // Back after a reboot or after the system ended it: the service does not restart itself.
         if (engineOn) EngineService.start(this)
@@ -102,6 +104,9 @@ class MainActivity : Activity(), GuideHost {
     override fun onStop() {
         super.onStop()
         TvReceiver.stop()
+        // The next screen may have set its own already (it starts before this one stops).
+        if (TvReceiver.onFill === onFill) TvReceiver.onFill = null
+        Mobile.receiverFill(false)
         guide.close()
         EngineService.unobserve(onEngine)
     }

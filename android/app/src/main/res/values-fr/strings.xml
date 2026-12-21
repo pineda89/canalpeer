@@ -118,4 +118,35 @@
     <string name="group_none">Autres</string>
     <string name="search_hint">Nom de la chaîne</string>
     <string name="search_none">Aucun résultat</string>
+
+    <!-- Gestionar listas -->
+    <string name="lists_count">Mes listes · %1$d sur 20</string>
+    <string name="lists_channels">%1$d chaînes · %2$d groupes</string>
+    <string name="lists_unsupported">%d entrées non prises en charge</string>
+    <string name="lists_ok">À jour · %s</string>
+    <string name="lists_down">En panne depuis %s</string>
+    <string name="lists_never">Non téléchargée · %s</string>
+    <string name="lists_nested_failed">Liste liée %1$s · %2$s</string>
+    <string name="lists_err_unreachable">pas de réponse</string>
+    <string name="lists_err_too_big">plus de 4 Mo</string>
+    <string name="lists_err_not_text">pas du texte</string>
+    <string name="lists_err_not_a_list">pas une liste de chaînes</string>
+    <string name="lists_err_http">HTTP %s</string>
+    <string name="lists_err_bad_url">lien non valide</string>
+    <string name="lists_err_other">échec</string>
+    <string name="lists_too_many">20 listes au maximum</string>
+    <string name="lists_exists">Déjà ajoutée</string>
+    <string name="lists_refresh">Actualiser</string>
+    <string name="lists_edit">Modifier</string>
+    <string name="lists_delete">Supprimer</string>
+    <string name="lists_add">Ajouter une liste</string>
+    <string name="lists_refresh_all">Tout actualiser</string>
+    <string name="lists_edit_title">Modifier la liste</string>
+    <string name="lists_name_hint">Nom (facultatif)</string>
+    <string name="lists_url_hint">Lien (.m3u)</string>
+    <string name="lists_save">Enregistrer</string>
+    <string name="lists_cancel">Annuler</string>
+    <string name="lists_delete_title">Supprimer « %s » ?</string>
+    <string name="lists_delete_body">Retire ses %d chaînes</string>
+    <string name="lists_phone_hint">Depuis le téléphone</string>
 </resources>

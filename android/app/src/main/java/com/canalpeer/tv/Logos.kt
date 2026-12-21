@@ -54,8 +54,10 @@ object Logos {
         pending[url] = pool.submit {
             // A failed download is the core's to remember (a 4xx) or retry (offline).
             val bytes = try { Mobile.logo(dir, url) } catch (e: Exception) { null }
-            val bmp = bytes?.let(::decode)
-            if (bmp == null) { if (bytes != null) failed.add(url) } else cache.put(url, bmp)
+            // A decode that throws (out of memory) is not remembered and still clears pending below: tried again later.
+            var threw = false
+            val bmp = try { bytes?.let(::decode) } catch (e: Throwable) { threw = true; null }
+            if (bmp == null) { if (bytes != null && !threw) failed.add(url) } else cache.put(url, bmp)
             main.post {
                 if (pending[url]?.second === views) pending.remove(url)
                 for (v in views) {

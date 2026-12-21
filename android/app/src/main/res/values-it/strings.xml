@@ -118,4 +118,35 @@
     <string name="group_none">Altri</string>
     <string name="search_hint">Nome del canale</string>
     <string name="search_none">Nessun risultato</string>
+
+    <!-- Gestionar listas -->
+    <string name="lists_count">Le mie liste · %1$d di 20</string>
+    <string name="lists_channels">%1$d canali · %2$d gruppi</string>
+    <string name="lists_unsupported">%d voci non supportate</string>
+    <string name="lists_ok">Aggiornata · %s</string>
+    <string name="lists_down">Non raggiungibile da %s</string>
+    <string name="lists_never">Non scaricata · %s</string>
+    <string name="lists_nested_failed">Lista collegata %1$s · %2$s</string>
+    <string name="lists_err_unreachable">nessuna risposta</string>
+    <string name="lists_err_too_big">oltre 4 MB</string>
+    <string name="lists_err_not_text">non è testo</string>
+    <string name="lists_err_not_a_list">non è una lista di canali</string>
+    <string name="lists_err_http">HTTP %s</string>
+    <string name="lists_err_bad_url">link non valido</string>
+    <string name="lists_err_other">errore</string>
+    <string name="lists_too_many">Massimo 20 liste</string>
+    <string name="lists_exists">Già aggiunta</string>
+    <string name="lists_refresh">Aggiorna</string>
+    <string name="lists_edit">Modifica</string>
+    <string name="lists_delete">Elimina</string>
+    <string name="lists_add">Aggiungi lista</string>
+    <string name="lists_refresh_all">Aggiorna tutte</string>
+    <string name="lists_edit_title">Modifica lista</string>
+    <string name="lists_name_hint">Nome (facoltativo)</string>
+    <string name="lists_url_hint">Link (.m3u)</string>
+    <string name="lists_save">Salva</string>
+    <string name="lists_cancel">Annulla</string>
+    <string name="lists_delete_title">Eliminare \"%s\"?</string>
+    <string name="lists_delete_body">Rimuove i suoi %d canali</string>
+    <string name="lists_phone_hint">Dal telefono</string>
 </resources>

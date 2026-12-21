@@ -3,7 +3,6 @@ package com.canalpeer.tv
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.graphics.BitmapFactory
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.os.Handler
@@ -70,13 +69,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     private val openLinkPane: View = inflater.inflate(R.layout.open_link, full, false).also { full.addView(it) }
     private val input: EditText = openLinkPane.findViewById(R.id.input)
     private val error: TextView = openLinkPane.findViewById(R.id.error)
-    // shortcut: Gestionar listas is only its title until Task 9 builds it.
-    private val managePane: TextView = (inflater.inflate(R.layout.tree_row, full, false) as TextView).apply {
-        setText(R.string.guide_manage)
-        setTextColor(activity.getColor(R.color.muted))
-        background = null
-        full.addView(this)
-    }
+    private val manage = ManagePane(activity, full) { reload() }
 
     private val dir = activity.historyDir()
     private val nav = GuideNav()
@@ -237,19 +230,27 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     // Typing a link with a remote is a chore and many TVs open none from a
     // browser: the phone pastes it into the receiver's own page instead.
     private fun renderPhone() = io.execute {
-        val url = Mobile.receiverURL()
-        val qr = if (url.isEmpty()) null else try {
-            Mobile.qr(url).let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-        } catch (e: Exception) {
-            null
-        }
+        val qr = TvReceiver.phoneQr()
         main.post {
             openLinkPane.findViewById<View>(R.id.phone).visibility = if (qr == null) View.GONE else View.VISIBLE
             if (qr != null) {
-                openLinkPane.findViewById<ImageView>(R.id.phone_qr).setImageBitmap(qr)
-                openLinkPane.findViewById<TextView>(R.id.phone_hint).text = activity.getString(R.string.phone_hint, url)
+                openLinkPane.findViewById<ImageView>(R.id.phone_qr).setImageBitmap(qr.first)
+                openLinkPane.findViewById<TextView>(R.id.phone_hint).text = activity.getString(R.string.phone_hint, qr.second)
             }
         }
+    }
+
+    /** A list link from the phone: into the open add/edit dialog, else a new add dialog. */
+    fun fill(text: String) {
+        if (!manage.fill(text)) showManage(text)
+    }
+
+    /** Gestionar listas with the add dialog open, its link field pre-filled. */
+    fun showManage(prefill: String) {
+        started = true // a reload still on its way must not move the guide back to the playing channel
+        renderTree(focus = Node.Manage)
+        show(Node.Manage, focus = true)
+        manage.openDialog(null, prefill)
     }
 
     /** The player's controls under the mini video: only while something plays. */
@@ -279,6 +280,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
 
     fun close() {
         onScreen = false
+        manage.dismiss()
         // The other activity's guide may have taken it already (launcher -> player).
         if (LivePoll.listener === onLive) LivePoll.listener = null
     }
@@ -365,6 +367,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     }
 
     private fun focusPane(): Boolean = when {
+        shown == Node.Manage -> manage.focus()
         full.visibility == View.VISIBLE -> openLinkPane.takeIf { it.visibility == View.VISIBLE }
             ?.findViewById<View>(R.id.input)?.requestFocus() ?: true
         search.visibility == View.VISIBLE && (rows.isEmpty() || search.text.isEmpty()) -> search.requestFocus()
@@ -395,9 +398,10 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
         full.visibility = if (whole) View.VISIBLE else View.GONE
         browse.visibility = if (whole) View.GONE else View.VISIBLE
         openLinkPane.visibility = if (n == Node.OpenLink) View.VISIBLE else View.GONE
-        managePane.visibility = if (n == Node.Manage) View.VISIBLE else View.GONE
+        manage.view.visibility = if (n == Node.Manage) View.VISIBLE else View.GONE
         if (whole) {
             shown = n
+            if (n == Node.Manage) manage.render(lists)
             if (focus && n == Node.OpenLink && tv) openLinkPane.findViewById<View>(R.id.input).requestFocus()
             else if (focus && !tree.hasFocus()) tree.requestFocus()
             return

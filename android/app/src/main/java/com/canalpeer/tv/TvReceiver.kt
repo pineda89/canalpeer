@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
@@ -47,6 +49,16 @@ object TvReceiver {
 
     /** A list link a phone sent, for the field on screen. Main thread. */
     var onFill: ((String) -> Unit)? = null
+
+    /** The receiver page's QR and URL; null while it is not listening or offline. Off the main thread. */
+    fun phoneQr(): Pair<Bitmap, String>? {
+        val url = Mobile.receiverURL().ifEmpty { return null }
+        return try {
+            Mobile.qr(url).let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.let { it to url }
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     fun start(activity: Activity) {
         if (!advertises(touchDevice(activity.packageManager))) return

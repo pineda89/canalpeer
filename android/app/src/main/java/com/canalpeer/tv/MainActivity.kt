@@ -36,24 +36,32 @@ class MainActivity : Activity(), GuideHost {
         offerNotes()
     }
 
+    // Activity state, not the banner's: a relayout inflates a new banner while the download goes on.
+    private var updateBusy = false
+    private var updateText: String? = null
+
+    private fun banner() = findViewById<View>(R.id.guide_container).findViewById<TextView>(R.id.banner)
+
     private fun showUpdate(release: Release) {
-        val banner = findViewById<View>(R.id.guide_container).findViewById<TextView>(R.id.banner)
         val offerText = getString(R.string.update_banner, release.name)
-        var busy = false
-        banner.text = offerText
+        val banner = banner()
+        banner.text = updateText ?: offerText
         banner.visibility = View.VISIBLE
-        // The APK is ~80 MB, minutes on a TV: the banner shows the download.
+        // The APK is ~80 MB, minutes on a TV: the banner shows the download. One download at a time.
         banner.setOnClickListener {
-            if (busy) return@setOnClickListener
+            if (updateBusy) return@setOnClickListener
+            updateBusy = true
             Updater.offer(this, release,
                 onProgress = { pct ->
-                    busy = true
-                    banner.text = if (pct < 0) getString(R.string.update_downloading)
+                    updateBusy = true
+                    updateText = if (pct < 0) getString(R.string.update_downloading)
                         else getString(R.string.update_downloading_pct, pct)
+                    banner().text = updateText
                 },
                 onDone = { opened ->
-                    busy = false
-                    banner.text = if (opened) getString(R.string.update_installer) else offerText
+                    updateBusy = false
+                    updateText = if (opened) getString(R.string.update_installer) else null
+                    banner().text = updateText ?: offerText
                 })
         }
     }

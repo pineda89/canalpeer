@@ -199,6 +199,7 @@ class GuideView(private val activity: Activity, private val container: ViewGroup
 
     private fun bind() {
         val q = if (::search.isInitialized) search.text.toString() else ""
+        val link = if (::input.isInitialized) input.text.toString() else "" // kept across a turn, as the query
         container.removeAllViews()
         root = inflater.inflate(if (phone) R.layout.guide_phone else R.layout.guide, container, true)
         tree = root.findViewById(R.id.guide_tree)
@@ -218,7 +219,13 @@ class GuideView(private val activity: Activity, private val container: ViewGroup
         val slot: ViewGroup? = root.findViewById(R.id.guide_slot)
         openLinkPane = inflater.inflate(R.layout.open_link, slot ?: full, false).also { (slot ?: full).addView(it, 0) }
         input = openLinkPane.findViewById(R.id.input)
+        input.setText(link)
         error = openLinkPane.findViewById(R.id.error)
+        // A touch screen: the slot holds the focus, so the link field shows no cursor until tapped (also after a dialog).
+        slot?.apply {
+            isFocusableInTouchMode = true
+            requestFocus()
+        }
         manage = ManagePane(activity, full) { reload() }
         search.setText(q)
         shown = null

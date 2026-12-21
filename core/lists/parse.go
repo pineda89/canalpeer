@@ -36,11 +36,15 @@ type Parsed struct {
 }
 
 var (
+	// The link forms, in the order match tries them, as mobile.Normalize does:
+	// an id= query value (the engine's http://127.0.0.1:6878/ace/getstream?id=...
+	// links) wins over infohash= in the same link.
+	queryIDRe  = regexp.MustCompile(`(?i)[?&](?:id|content_id)=([0-9a-f]{40})\b`)
 	infohashRe = regexp.MustCompile(`(?i)[?&]infohash=([0-9a-f]{40})\b`)
-	// A content id: after acestream://, as an id= query value (the engine's
-	// http://127.0.0.1:6878/ace/getstream?id=... links), or bare (which covers
+	prefixedRe = regexp.MustCompile(`(?i)\bih-([0-9a-f]{40})\b`)
+	// A content id after acestream://, or bare (which covers
 	// https://canalpeer.com/live/<id>/).
-	cidRe = regexp.MustCompile(`(?i)(?:acestream://|[?&](?:id|content_id)=)?\b([0-9a-f]{40})\b`)
+	cidRe = regexp.MustCompile(`(?i)(?:acestream://)?\b([0-9a-f]{40})\b`)
 )
 
 // ChannelID returns the channel a link (or a line holding one) points to.
@@ -51,15 +55,16 @@ func ChannelID(link string) (string, bool) {
 
 // match also returns the matched text, which nameFromLine leaves out of the name.
 func match(s string) (id, link string, ok bool) {
-	if m := infohashRe.FindStringSubmatch(s); m != nil {
-		return InfohashPrefix + strings.ToLower(m[1]), m[0], true
+	for _, f := range []struct {
+		re     *regexp.Regexp
+		prefix string
+	}{{queryIDRe, ""}, {infohashRe, InfohashPrefix}, {prefixedRe, InfohashPrefix}, {cidRe, ""}} {
+		if m := f.re.FindStringSubmatch(s); m != nil {
+			id, err := ace.NormalizeContentID(m[1])
+			return f.prefix + id, m[0], err == nil
+		}
 	}
-	m := cidRe.FindStringSubmatch(s)
-	if m == nil {
-		return "", "", false
-	}
-	id, err := ace.NormalizeContentID(m[1])
-	return id, m[0], err == nil
+	return "", "", false
 }
 
 // Parse reads a list. It never fails: what it cannot read is counted in

@@ -105,8 +105,10 @@ var linkForms = map[string]string{
 	"http://127.0.0.1:6878/ace/getstream?id=" + idA: idA,
 	"https://canalpeer.com/live/" + idA + "/":       idA,
 	idA: idA,
-	"http://h:6878/ace/getstream?infohash=" + idB: InfohashPrefix + idB,
-	"http://example.com/stream.m3u8":              "",
+	"http://h:6878/ace/getstream?infohash=" + idB:                InfohashPrefix + idB,
+	"http://example.com/stream.m3u8":                             "",
+	InfohashPrefix + idB:                                         InfohashPrefix + idB,
+	"http://h:6878/ace/getstream?id=" + idA + "&infohash=" + idB: idA,
 }
 
 func TestParseLinkForms(t *testing.T) {

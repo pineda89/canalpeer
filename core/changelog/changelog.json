@@ -3,10 +3,22 @@
     "version": "2.0.0",
     "date": "",
     "en": [
+      "Channel lists: add .m3u lists by link and browse them by list and group, with logos, viewers per channel, search, recent channels and Live (the most watched now). Lists update on their own and keep working when their link is down. Refresh, edit or delete them in Manage lists.",
+      "Change channel without leaving the video: Up/Down on the remote, swipe on the phone, arrows on the computer. OK or Back opens the guide on the current channel.",
+      "Android TV: send a list link from the phone by scanning the code.",
+      "Every tracker of a channel is now used, so more channels find viewers and play.",
+      "A channel whose broadcast stops shows \"Broadcast stopped\" and no longer switches the app to WARP.",
+      "Shorter texts throughout the app.",
       "New \"Upload speed\" setting: a slider from None to Unlimited (0.5, 1, 3 or 5 Mbps in between) that limits how much you share with other viewers. Handy on slow connections. It is Unlimited by default.",
       "The VPN (WARP) now connects much faster when some of its servers don't answer."
     ],
     "es": [
+      "Listas de canales: añade listas .m3u por su enlace y recórrelas por lista y grupo, con logos, espectadores de cada canal, búsqueda, canales recientes y En directo (lo más visto ahora). Se actualizan solas y siguen funcionando aunque su enlace caiga. Actualízalas, edítalas o bórralas en Gestionar listas.",
+      "Cambia de canal sin salir del vídeo: ▲/▼ en el mando, deslizar en el móvil, flechas en el ordenador. OK o Atrás abre la guía en el canal actual.",
+      "Android TV: envía el enlace de una lista desde el móvil escaneando el código.",
+      "Ahora se usan todos los trackers de cada canal: más canales encuentran espectadores y se reproducen.",
+      "Un canal cuya emisión se detiene muestra «Emisión detenida» y ya no pasa la app a WARP.",
+      "Textos más cortos en toda la app.",
       "Nuevo ajuste «Velocidad de subida»: un deslizador de Ninguna a Sin límite (con 0,5, 1, 3 y 5 Mbps entre medias) para limitar cuánto compartes con otros espectadores. Útil en líneas lentas. Viene en Sin límite.",
       "La VPN (WARP) ahora conecta mucho más rápido cuando algunos de sus servidores no responden."
     ]

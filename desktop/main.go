@@ -219,7 +219,7 @@ func playOnce(bin, link string, links <-chan string, conf, script, data, version
 	defer os.Remove(ipc) // mpv killed leaves its socket behind
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel() // mpv must not outlive its viewing
-	m, cmd, err := startMpv(ctx, bin, mpvArgs(ipc, conf, script), ipc)
+	m, cmd, exited, err := startMpv(ctx, bin, mpvArgs(ipc, conf, script), ipc)
 	if err != nil {
 		log.Print("mpv: ", err)
 		alert("CanalPeer could not start its player.\n\n" + err.Error())
@@ -248,7 +248,7 @@ func playOnce(bin, link string, links <-chan string, conf, script, data, version
 		}
 	}
 	m.close()
-	cmd.Wait()
+	<-exited
 	if cmd.ProcessState != nil && cmd.ProcessState.ExitCode() == mpvBackCode {
 		return endBack
 	}
@@ -280,7 +280,7 @@ func startMini(bin, conf, script, data string) func(link string, at rect, keys f
 	return func(link string, at rect, keys func(string) bool) (*miniRun, error) {
 		ipc := miniIPC(bin)
 		ctx, cancel := context.WithCancel(context.Background())
-		m, cmd, err := startMpv(ctx, bin, append(mpvArgs(ipc, conf, script), miniArgs(at)...), ipc)
+		m, cmd, exited, err := startMpv(ctx, bin, append(mpvArgs(ipc, conf, script), miniArgs(at)...), ipc)
 		if err != nil {
 			cancel()
 			log.Print("mpv: ", err)
@@ -296,7 +296,7 @@ func startMini(bin, conf, script, data string) func(link string, at rect, keys f
 			p.run(ctx)
 			cancel() // mpv must not outlive its viewing
 			m.close()
-			cmd.Wait()
+			<-exited
 			os.Remove(ipc)
 			release()
 		}()

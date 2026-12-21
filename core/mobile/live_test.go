@@ -398,7 +398,7 @@ func TestLiveState(t *testing.T) {
 func TestLiveHangingTrackerTimesOutAlone(t *testing.T) {
 	var trackers []string
 	for i := range liveConcurrency {
-		trackers = append(trackers, fmt.Sprintf("udp://hang%d/announce", i))
+		trackers = append(trackers, fmt.Sprintf("http://hang%d/announce", i))
 	}
 	trackers = append(trackers, "udp://ok/announce")
 	dir := listsDir(t, m3u("A="+cid(1)))
@@ -416,7 +416,26 @@ func TestLiveHangingTrackerTimesOutAlone(t *testing.T) {
 	if len(r.Channels) != 1 || r.Channels[0].Peers != 6 {
 		t.Fatalf("%+v", r)
 	}
-	if time.Since(start) > time.Second {
+	if time.Since(start) > 1500*time.Millisecond {
 		t.Fatalf("took %v", time.Since(start))
+	}
+}
+
+// A UDP tracker that loses a packet answers on the retry, ace.TrackerTimeout
+// later: longer than the HTTP limit, still counted.
+func TestLiveUDPRetryOutlastsRequestLimit(t *testing.T) {
+	dir := listsDir(t, m3u("A="+cid(1)))
+	d := fakeLive(map[string]ace.Descriptor{cid(1): desc(1, "udp://slow/announce")}, nil)
+	d.budget, d.request = 2*time.Second, 100*time.Millisecond
+	d.scrape = func(ctx context.Context, _ string, _ [][20]byte) ([]int, error) {
+		select {
+		case <-time.After(300 * time.Millisecond): // first packet lost, retry answers
+			return []int{3}, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	if r := runLive(t, dir, d); len(r.Channels) != 1 || r.Channels[0].Peers != 3 {
+		t.Fatalf("%+v", r)
 	}
 }

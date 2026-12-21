@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -18,7 +19,7 @@ import (
 
 const (
 	liveBudget      = 20 * time.Second // how long Live may block
-	liveRequest     = 4 * time.Second  // one scrape or announce, so a hanging tracker leaves budget for the rest
+	liveRequest     = 4 * time.Second  // one HTTP scrape, so a hanging tracker leaves budget for the rest
 	livePace        = 3 * time.Second  // background resolution: one id at most this often
 	liveConcurrency = 4                // trackers scraped, or channels announced, at once
 	announceWant    = 200
@@ -120,7 +121,7 @@ func live(dataDir string, deps liveDeps) string {
 		for j, i := range idx {
 			hashes[j] = chans[i].d.InfoHash
 		}
-		rctx, rcancel := context.WithTimeout(ctx, deps.request)
+		rctx, rcancel := deps.limit(ctx, trackers[n])
 		defer rcancel()
 		counts, err := deps.scrape(rctx, trackers[n], hashes)
 		if err != nil || len(counts) != len(idx) {
@@ -156,7 +157,7 @@ func live(dataDir string, deps liveDeps) string {
 	}
 	parallel(ctx, len(announceTo), func(n int) {
 		for _, i := range byAnnounce[announceTo[n]] {
-			rctx, rcancel := context.WithTimeout(ctx, deps.request)
+			rctx, rcancel := deps.limit(ctx, announceTo[n])
 			count, err := deps.announce(rctx, announceTo[n], chans[i].d.InfoHash)
 			rcancel()
 			if err != nil {
@@ -196,6 +197,15 @@ func live(dataDir string, deps liveDeps) string {
 	}
 	b, _ := json.Marshal(out)
 	return string(b)
+}
+
+// limit bounds one request to an HTTP tracker by deps.request. UDP keeps the
+// budget: it retries a lost packet only after ace.TrackerTimeout.
+func (deps liveDeps) limit(ctx context.Context, tracker string) (context.Context, context.CancelFunc) {
+	if strings.HasPrefix(tracker, "udp:") {
+		return context.WithCancel(ctx)
+	}
+	return context.WithTimeout(ctx, deps.request)
 }
 
 // announceTracker is the first udp tracker, the only kind ace.Announce speaks.

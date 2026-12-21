@@ -3,6 +3,7 @@ package com.canalpeer.tv
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
@@ -46,35 +47,39 @@ interface GuideHost {
 }
 
 /**
- * The guide: tree | channels | mini video. Every core call runs off the main
+ * The guide: tree | channels | mini video (TV, landscape, tablets), or on a phone held
+ * upright video | tabs | one list by levels. Every core call runs off the main
  * thread (a list refresh holds the store's lock while it writes the copies).
  */
-class GuideView(private val activity: Activity, container: ViewGroup, private val host: GuideHost) {
+class GuideView(private val activity: Activity, private val container: ViewGroup, private val host: GuideHost) {
     private val inflater = LayoutInflater.from(activity)
-    private val root: View = inflater.inflate(R.layout.guide, container, true)
-    private val tree: ListView = root.findViewById(R.id.guide_tree)
-    private val channels: ListView = root.findViewById(R.id.guide_channels)
-    private val title: TextView = root.findViewById(R.id.guide_title)
-    private val search: EditText = root.findViewById(R.id.guide_search)
-    private val empty: TextView = root.findViewById(R.id.guide_empty)
-    private val info: TextView = root.findViewById(R.id.guide_info)
-    private val mini: View = root.findViewById(R.id.guide_mini)
-    private val miniLogo: ImageView = root.findViewById(R.id.guide_mini_logo)
-    private val miniName: TextView = root.findViewById(R.id.guide_mini_name)
-    private val browse: View = root.findViewById(R.id.guide_browse)
-    private val full: ViewGroup = root.findViewById(R.id.guide_full)
-    private val controlRow: ViewGroup = root.findViewById(R.id.guide_controls)
-
-    private val openLinkPane: View = inflater.inflate(R.layout.open_link, full, false).also { full.addView(it) }
-    private val input: EditText = openLinkPane.findViewById(R.id.input)
-    private val error: TextView = openLinkPane.findViewById(R.id.error)
-    private val manage = ManagePane(activity, full) { reload() }
+    private val tv = !touchDevice(activity.packageManager)
+    private var layout = currentLayout()
+    private val phone get() = layout == Layout.PHONE
+    // The views of the layout on screen: relayout() inflates the other one.
+    private lateinit var root: View
+    private var tree: ListView? = null // TV layout only
+    private lateinit var channels: ListView
+    private lateinit var title: TextView
+    private lateinit var search: EditText
+    private lateinit var empty: TextView
+    private var info: TextView? = null // TV layout only
+    private lateinit var mini: View
+    private lateinit var miniLogo: ImageView
+    private lateinit var miniName: TextView
+    private lateinit var browse: View
+    private lateinit var full: ViewGroup
+    private var controlRow: ViewGroup? = null // TV layout only
+    private var gear: View? = null // phone layout only
+    private lateinit var openLinkPane: View
+    private lateinit var input: EditText
+    private lateinit var error: TextView
+    private lateinit var manage: ManagePane
 
     private val dir = activity.historyDir()
     private val nav = GuideNav()
     private val io = guideIo
     private val main = Handler(Looper.getMainLooper())
-    private val tv = !touchDevice(activity.packageManager)
 
     private var lists = emptyList<ListInfo>()
     private var groups = emptyMap<String, List<GroupRow>>()
@@ -90,6 +95,8 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     private var onScreen = false
     private var focusOnLoad: Node? = null // a pane chosen before the lists came: the tree cursor goes there once they do
     private var landing = false // opened on a pane still empty (Live before its first poll): land when rows come
+    private var levels = emptyList<TreeRow>() // the phone's lists or groups, while one of those levels is on screen
+    private var marked: String? = null // the phone's playing row, marked in the list
     private val onLive: (LiveState, Map<String, Int>) -> Unit = ::liveUpdate
 
     private val treeAdapter = object : BaseAdapter() {
@@ -119,16 +126,24 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     }
 
     private val channelAdapter = object : BaseAdapter() {
-        override fun getCount() = rows.size
-        override fun getItem(pos: Int) = rows[pos]
+        override fun getCount() = if (atLevel()) levels.size else rows.size
+        override fun getItem(pos: Int): Any = if (atLevel()) levels[pos] else rows[pos]
         override fun getItemId(pos: Int) = pos.toLong()
         override fun getView(pos: Int, convert: View?, parent: ViewGroup): View {
             val v = convert ?: inflater.inflate(R.layout.channel_row, parent, false)
+                .also { if (phone) it.setBackgroundResource(R.drawable.guide_row_bg) } // lit on the playing row
+            val logo = v.findViewById<ImageView>(R.id.ch_logo)
+            val count = v.findViewById<TextView>(R.id.ch_peers)
+            if (atLevel()) return levelRow(v, levels[pos], logo, count)
             val r = rows[pos]
             val name = nameOf(r)
-            v.findViewById<TextView>(R.id.ch_name).text = name
-            Logos.into(v.findViewById(R.id.ch_logo), r.logo, name)
-            v.findViewById<TextView>(R.id.ch_peers).text = peers[r.id]?.toString() ?: "—"
+            val playing = phone && r.id == marked
+            if (phone) v.isActivated = playing
+            v.findViewById<TextView>(R.id.ch_name).text = if (playing) "▶ $name" else name
+            logo.visibility = View.VISIBLE
+            Logos.into(logo, r.logo, name)
+            count.text = peers[r.id]?.toString() ?: "—"
+            count.setTextColor(activity.getColor(R.color.accent))
             v.findViewById<TextView>(R.id.ch_remove).apply {
                 visibility = if (shown == Node.Recent) View.VISIBLE else View.GONE
                 isActivated = pos == armed
@@ -138,15 +153,85 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
         }
     }
 
+    // A list or a group on the phone: its name, how many it holds, and where it leads.
+    private fun levelRow(v: View, r: TreeRow, logo: ImageView, count: TextView): View {
+        v.isActivated = false
+        logo.visibility = View.GONE
+        v.findViewById<View>(R.id.ch_remove).visibility = View.GONE
+        val n = r.node
+        v.findViewById<TextView>(R.id.ch_name).text = when (n) {
+            is Node.Group -> groupName(n.name)
+            Node.Manage -> "☰  " + activity.getString(R.string.guide_manage)
+            else -> r.label
+        }
+        val c = when (n) {
+            is Node.ListNode -> lists.find { it.id == n.id }?.channels
+            is Node.Group -> groups[n.list]?.find { it.name == n.name }?.count
+            else -> null
+        }
+        count.text = if (n == Node.Manage) "" else "${c ?: ""} ›"
+        count.setTextColor(activity.getColor(R.color.muted))
+        return v
+    }
+
+    private fun atLevel() = shown == Node.Lists || shown is Node.ListNode
+
+    private fun currentLayout() = guideLayout(!tv, activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT)
+
     init {
-        tree.adapter = treeAdapter
+        bind()
+    }
+
+    /** The layout for the screen as it is now (a phone turned): the same place, the other layout. True when it changed. */
+    fun relayout(): Boolean {
+        val l = currentLayout()
+        if (l == layout) return false
+        layout = l
+        manage.dismiss()
+        bind()
+        (nav.selected as? Node.Group)?.let { nav.expanded.add(it.list) } // the TV tree shows where the phone was
+        renderPhone()
+        renderControls()
+        renderTree(focus = nav.selected)
+        show(nav.selected, focus = false)
+        return true
+    }
+
+    private fun bind() {
+        val q = if (::search.isInitialized) search.text.toString() else ""
+        container.removeAllViews()
+        root = inflater.inflate(if (phone) R.layout.guide_phone else R.layout.guide, container, true)
+        tree = root.findViewById(R.id.guide_tree)
+        channels = root.findViewById(R.id.guide_channels)
+        title = root.findViewById(R.id.guide_title)
+        search = root.findViewById(R.id.guide_search)
+        empty = root.findViewById(R.id.guide_empty)
+        info = root.findViewById(R.id.guide_info)
+        mini = root.findViewById(R.id.guide_mini)
+        miniLogo = root.findViewById(R.id.guide_mini_logo)
+        miniName = root.findViewById(R.id.guide_mini_name)
+        browse = root.findViewById(R.id.guide_browse)
+        full = root.findViewById(R.id.guide_full)
+        controlRow = root.findViewById(R.id.guide_controls)
+        gear = root.findViewById(R.id.settings_button)
+        // The phone has no Abrir enlace entry: its form is the slot above, where the video goes.
+        val slot: ViewGroup? = root.findViewById(R.id.guide_slot)
+        openLinkPane = inflater.inflate(R.layout.open_link, slot ?: full, false).also { (slot ?: full).addView(it, 0) }
+        input = openLinkPane.findViewById(R.id.input)
+        error = openLinkPane.findViewById(R.id.error)
+        manage = ManagePane(activity, full) { reload() }
+        search.setText(q)
+        shown = null
+        marked = null
+        tree?.adapter = treeAdapter
         channels.adapter = channelAdapter
-        tree.setOnItemClickListener { _, _, pos, _ -> treeRows.getOrNull(pos)?.let { pick(it.node) } }
+        tree?.setOnItemClickListener { _, _, pos, _ -> treeRows.getOrNull(pos)?.let { pick(it.node) } }
         channels.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) = details(pos)
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
         channels.setOnItemClickListener { _, _, pos, _ ->
+            if (atLevel()) return@setOnItemClickListener levels.getOrNull(pos)?.let { show(it.node, focus = false) } ?: Unit
             val row = rows.getOrNull(pos) ?: return@setOnItemClickListener
             details(pos)
             if (row.id == host.playingId()) host.fullscreen() else host.choose(PlayContext(shown ?: return@setOnItemClickListener, rows, pos))
@@ -163,15 +248,42 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
                 main.postDelayed(searchNow, 300)
             }
         })
-        mini.addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ ->
+        (slot ?: mini).addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ ->
             val h = (r - l) * 9 / 16
             if (v.layoutParams.height != h) v.post { v.layoutParams = v.layoutParams.apply { height = h } }
         }
-        for (i in 0 until controlRow.childCount) controlRow.getChildAt(i).setOnClickListener {
-            host.control(controlFor(it.id)!!)
-            renderControls()
+        controlRow?.let { row ->
+            for (i in 0 until row.childCount) row.getChildAt(i).setOnClickListener {
+                host.control(controlFor(it.id)!!)
+                renderControls()
+            }
         }
+        gear?.setOnClickListener { host.openSettings(it) }
+        if (phone) title.setOnClickListener { back() }
+        val s = { id: Int -> activity.getString(id) }
+        for ((id, n) in listOf(R.id.tab_live to Node.Live, R.id.tab_recent to Node.Recent, R.id.tab_lists to Node.Lists, R.id.tab_search to Node.Search("")))
+            root.findViewById<TextView>(id)?.apply {
+                when (n) {
+                    Node.Live -> text = "● " + s(R.string.guide_live)
+                    Node.Recent -> text = "↺ " + s(R.string.recent)
+                    else -> {}
+                }
+                setOnClickListener {
+                    nav.tab(n)
+                    show(if (n is Node.Search) Node.Search(search.text.toString().trim()) else n, focus = false)
+                }
+            }
         setUpOpenLink()
+    }
+
+    /** Phone: Back climbs one level. False at a tab root, and on the TV layout. */
+    fun back(): Boolean {
+        if (!phone) return false
+        val from = nav.selected
+        if (!nav.up()) return false
+        show(nav.selected, focus = false)
+        levels.indexOfFirst { it.node == from }.takeIf { it >= 0 }?.let { channels.setSelection(it) }
+        return true
     }
 
     private fun setUpOpenLink() {
@@ -194,6 +306,12 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
         val form = openLinkPane.findViewById<View>(R.id.form)
         val max = (420 * activity.resources.displayMetrics.density).toInt()
         form.post { if (form.width > max) form.layoutParams = form.layoutParams.apply { width = max } }
+        // In the phone's 16:9 slot: the wordmark and the form only.
+        if (phone) {
+            for (id in listOf(R.id.mark, R.id.tagline, R.id.version)) openLinkPane.findViewById<View>(id).visibility = View.GONE
+            val pad = (16 * activity.resources.displayMetrics.density).toInt()
+            (openLinkPane as ViewGroup).getChildAt(0).setPadding(pad, pad, pad, pad)
+        }
     }
 
     // A TV remote cannot paste into the field. The link goes in and the focus moves
@@ -256,8 +374,20 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
 
     /** The player's controls under the mini video: only while something plays. */
     fun renderControls() {
-        controlRow.visibility = if (host.playingId() == null) View.GONE else View.VISIBLE
-        controlRow.findViewById<View>(R.id.guide_audio).visibility = if (host.hasAudioChoice()) View.VISIBLE else View.GONE
+        val playing = host.playingId()
+        controlRow?.let {
+            it.visibility = if (playing == null) View.GONE else View.VISIBLE
+            it.findViewById<View>(R.id.guide_audio).visibility = if (host.hasAudioChoice()) View.VISIBLE else View.GONE
+        }
+        if (!phone) return
+        // The phone's slot: the video while one plays, else Abrir enlace and the gear.
+        mini.visibility = if (playing == null) View.GONE else View.VISIBLE
+        openLinkPane.visibility = if (playing == null) View.VISIBLE else View.GONE
+        gear?.visibility = openLinkPane.visibility
+        if (playing != marked) {
+            marked = playing
+            channelAdapter.notifyDataSetChanged()
+        }
     }
 
     private val searchNow = Runnable { show(Node.Search(search.text.toString().trim()), focus = false) }
@@ -300,7 +430,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
                     val ctx = Playing.ctx
                     // A link from outside has no context: Recientes holds it.
                     if (ctx != null && host.playingId() != null) nav.showPlaying(ctx)
-                    else nav.selected = if (host.playingId() != null) Node.Recent else startNode(l.isNotEmpty())
+                    else nav.selected = (if (host.playingId() != null) Node.Recent else startNode(l.isNotEmpty())).forLayout(layout, l.isNotEmpty())
                     renderTree(focus = nav.selected)
                     landing = true
                     show(nav.selected, focus = true)
@@ -328,8 +458,8 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
             return true
         }
         return when {
-            key == KeyEvent.KEYCODE_DPAD_LEFT && intoTree() -> tree.requestFocus()
-            key == KeyEvent.KEYCODE_DPAD_RIGHT && tree.hasFocus() -> focusPane()
+            key == KeyEvent.KEYCODE_DPAD_LEFT && intoTree() -> tree!!.requestFocus()
+            key == KeyEvent.KEYCODE_DPAD_RIGHT && tree?.hasFocus() == true -> focusPane()
             key == KeyEvent.KEYCODE_DPAD_RIGHT && channels.hasFocus() && shown == Node.Recent &&
                 channels.selectedItemPosition >= 0 -> {
                 armed = channels.selectedItemPosition
@@ -344,6 +474,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     // Left lands on the tree: entered by geometry the tree would pick the row beside
     // the focus instead of the one the viewer left it on. A field keeps Left for its cursor.
     private fun intoTree(): Boolean {
+        val tree = tree ?: return false
         val from = activity.currentFocus ?: return false
         if (tree.hasFocus() || (from is EditText && from.selectionStart > 0)) return false
         return FocusFinder.getInstance().findNextFocus(root as ViewGroup, from, View.FOCUS_LEFT) == tree
@@ -362,7 +493,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
         }
         Node.Settings -> {
             renderTree() // the click checked Ajustes: the pane still shows the node before it
-            host.openSettings(tree)
+            host.openSettings(tree!!)
         }
         is Node.Search -> show(Node.Search(search.text.toString().trim()), focus = true) // the query stays
         else -> show(n, focus = true)
@@ -378,6 +509,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     }
 
     private fun renderTree(focus: Node? = null) {
+        val tree = tree ?: return renderTabs()
         treeRows = nav.rows(lists, ::groupsOf)
         treeAdapter.notifyDataSetChanged()
         val sel = treeRows.indexOfFirst { same(it.node, nav.selected) }
@@ -391,31 +523,55 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     // The tree has one Search row, whatever was typed.
     private fun same(a: Node, b: Node) = a == b || (a is Node.Search && b is Node.Search)
 
+    // The phone's tabs: Lists stays lit through its levels and Gestionar listas.
+    private fun renderTabs() {
+        val n = nav.selected
+        root.findViewById<View>(R.id.tab_live)?.isActivated = n == Node.Live
+        root.findViewById<View>(R.id.tab_recent)?.isActivated = n == Node.Recent
+        root.findViewById<View>(R.id.tab_lists)?.isActivated = n == Node.Lists || n is Node.ListNode || n is Node.Group || n == Node.Manage
+        root.findViewById<View>(R.id.tab_search)?.isActivated = n is Node.Search
+    }
+
     /** Fills the pane with n; focus moves the remote into it once it has something to land on. */
-    private fun show(n: Node, focus: Boolean) {
+    private fun show(node: Node, focus: Boolean) {
+        val n = node.forLayout(layout, lists.isNotEmpty())
         nav.selected = n
+        renderTabs()
         val sel = treeRows.indexOfFirst { same(it.node, n) }
-        if (sel >= 0) tree.setItemChecked(sel, true)
+        if (sel >= 0) tree?.setItemChecked(sel, true)
         val whole = n == Node.OpenLink || n == Node.Manage
         full.visibility = if (whole) View.VISIBLE else View.GONE
         browse.visibility = if (whole) View.GONE else View.VISIBLE
-        openLinkPane.visibility = if (n == Node.OpenLink) View.VISIBLE else View.GONE
+        if (!phone) openLinkPane.visibility = if (n == Node.OpenLink) View.VISIBLE else View.GONE
         manage.view.visibility = if (n == Node.Manage) View.VISIBLE else View.GONE
         if (whole) {
             shown = n
+            channelAdapter.notifyDataSetChanged() // its count follows shown (a phone level or channels)
             if (n == Node.Manage) manage.render(lists)
             if (focus && n == Node.OpenLink && tv) openLinkPane.findViewById<View>(R.id.input).requestFocus()
-            else if (focus && !tree.hasFocus()) tree.requestFocus()
+            else if (focus && tree?.hasFocus() == false) tree?.requestFocus()
             return
         }
         search.visibility = if (n is Node.Search) View.VISIBLE else View.GONE
         if (n is Node.Search && search.text.toString().trim() != n.q) search.setText(n.q)
         title.text = when (n) {
             Node.Live -> activity.getString(R.string.guide_live)
-            Node.Recent -> activity.getString(R.string.recent)
-            is Node.Search -> activity.getString(R.string.guide_search)
-            is Node.Group -> "${groupName(n.name)} · ${lists.find { it.id == n.list }?.label.orEmpty()}"
+            Node.Recent -> if (phone) "" else activity.getString(R.string.recent) // the tab says it
+            is Node.Search -> if (phone) "" else activity.getString(R.string.guide_search)
+            is Node.Group -> if (phone) crumb(n) else "${groupName(n.name)} · ${listLabel(n.list)}"
+            Node.Lists, is Node.ListNode -> crumb(n)
             else -> ""
+        }
+        if (phone) title.visibility = if (title.text.isEmpty()) View.GONE else View.VISIBLE
+        if (n == Node.Lists || n is Node.ListNode) { // the phone's levels: nothing to load
+            shown = n
+            rows = emptyList()
+            levels = levelRows(n, lists, ::groupsOf)
+            channelAdapter.notifyDataSetChanged()
+            channels.setSelection(0)
+            empty.visibility = View.GONE
+            details(-1)
+            return
         }
         if (n == Node.Live) {
             setRows(n, (live as? LiveState.Rows)?.rows.orEmpty(), focusAsked = focus)
@@ -443,7 +599,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     private fun setRows(n: Node, r: List<ChannelRow>, focusAsked: Boolean, pollAsked: Boolean = false) {
         // Not once the viewer moved on: only while the tree cursor still sits on this pane's row.
         val land = landing && r.isNotEmpty() && (focusAsked ||
-            (tree.hasFocus() && treeRows.getOrNull(tree.selectedItemPosition)?.node?.let { same(it, n) } == true))
+            (tree?.hasFocus() == true && treeRows.getOrNull(tree?.selectedItemPosition ?: -1)?.node?.let { same(it, n) } == true))
         if (r.isNotEmpty()) landing = false
         val focus = focusAsked || land
         val poll = pollAsked && !land
@@ -452,6 +608,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
         val top = channels.selectedView?.top ?: 0 // a poll keeps the row where it is on screen
         shown = n
         rows = r
+        levels = emptyList()
         armed = -1
         channelAdapter.notifyDataSetChanged()
         val playing = Playing.ctx?.takeIf { it.node == n }?.let { it.rows.getOrNull(it.index)?.id } ?: host.playingId().orEmpty()
@@ -469,6 +626,15 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
         if (focus && r.isNotEmpty() && !search.hasFocus()) channels.requestFocus()
         else if (focus && n is Node.Search && r.isEmpty()) search.requestFocus()
     }
+
+    private fun listLabel(id: String) = lists.find { it.id == id }?.label.orEmpty()
+
+    // The phone's breadcrumb: Todas las listas › list › group.
+    private fun crumb(n: Node): String = listOfNotNull(
+        activity.getString(R.string.guide_all_lists),
+        (n as? Node.ListNode)?.id?.let(::listLabel) ?: (n as? Node.Group)?.list?.let(::listLabel),
+        (n as? Node.Group)?.name?.let(::groupName),
+    ).joinToString(" › ")
 
     private fun liveText(): String = when (val l = live) {
         null -> "…"
@@ -495,7 +661,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     private fun details(pos: Int) {
         val r = rows.getOrNull(pos)
         if (r == null) {
-            info.text = ""
+            info?.text = ""
             miniName.text = ""
             miniLogo.setImageDrawable(null)
             return
@@ -513,7 +679,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
             Node.Recent -> recent[r.id]?.let { parts.add(activity.agoText(ago(System.currentTimeMillis() / 1000, it))) }
             else -> {}
         }
-        info.text = SpannableStringBuilder(name).apply {
+        info?.text = SpannableStringBuilder(name).apply {
             setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             if (parts.isNotEmpty()) append("\n").append(parts.joinToString(" · "))
         }

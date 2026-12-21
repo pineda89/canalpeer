@@ -1,5 +1,6 @@
 package com.canalpeer.tv
 
+import kotlin.math.abs
 import org.json.JSONArray
 
 // The guide's navigation, without views: the tree, where it starts, and the
@@ -43,10 +44,55 @@ class GuideNav {
         if (!expanded.remove(listId)) expanded.add(listId)
     }
 
+    /** The phone's Back: Group → its list → Lists (Gestionar listas too). False at a tab root. */
+    fun up(): Boolean {
+        selected = when (val s = selected) {
+            is Node.Group -> Node.ListNode(s.list)
+            is Node.ListNode, Node.Manage -> Node.Lists
+            else -> return false
+        }
+        return true
+    }
+
+    /** A phone tab: its root, whatever level the last visit left. */
+    fun tab(n: Node) {
+        selected = n
+    }
+
     fun showPlaying(ctx: PlayContext) {
         selected = ctx.node
         (ctx.node as? Node.Group)?.let { expanded.add(it.list) }
     }
+}
+
+enum class Layout { TV, PHONE }
+
+/** The phone layout only on a touch screen held upright; landscape phones and tablets get the TV's. */
+fun guideLayout(touch: Boolean, portrait: Boolean) = if (touch && portrait) Layout.PHONE else Layout.TV
+
+/** A phone (not a tablet) turned sideways while a channel plays: the video takes the screen. */
+fun rotateToFullscreen(touch: Boolean, smallestWidthDp: Int, portrait: Boolean, playing: Boolean) =
+    touch && smallestWidthDp < 600 && !portrait && playing
+
+/** A vertical swipe of at least minPx: up = +1 (next), down = -1; anything else 0. */
+fun swipeDelta(dx: Float, dy: Float, minPx: Float): Int = when {
+    abs(dy) <= abs(dx) || abs(dy) < minPx -> 0
+    dy < 0 -> 1
+    else -> -1
+}
+
+/** The phone's list levels: the lists then Gestionar listas, or one list's groups. */
+fun levelRows(n: Node, lists: List<ListInfo>, groups: (String) -> List<GroupRow>): List<TreeRow> = when (n) {
+    Node.Lists -> lists.map { TreeRow(Node.ListNode(it.id), it.label, 0, false) } + TreeRow(Node.Manage, "", 0, false)
+    is Node.ListNode -> groups(n.id).map { TreeRow(Node.Group(n.id, it.name), it.name, 1, false) }
+    else -> emptyList()
+}
+
+/** A node the layout has: the phone has Abrir enlace above its tabs, the TV no list levels. */
+fun Node.forLayout(l: Layout, hasLists: Boolean): Node = when {
+    l == Layout.PHONE && (this == Node.OpenLink || this == Node.Settings) -> Node.Lists
+    l == Layout.TV && (this == Node.Lists || this is Node.ListNode) -> startNode(hasLists)
+    else -> this
 }
 
 /** The row with playingId, else fallback kept inside the rows. */

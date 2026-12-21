@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The guide on a phone held upright: the video slot on top (16:9, set in code; the
+     player lays its video over guide_mini, the launcher fills it with Abrir enlace),
+     then tabs, the breadcrumb and one list that walks lists › groups › channels. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/guide_slot"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <LinearLayout
+            android:id="@+id/guide_mini"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#000000"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/guide_mini_logo"
+                android:layout_width="96dp"
+                android:layout_height="60dp"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter" />
+
+            <TextView
+                android:id="@+id/guide_mini_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:fontFamily="@font/outfit"
+                android:gravity="center"
+                android:paddingHorizontal="12dp"
+                android:textColor="@color/muted"
+                android:textSize="15sp" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/settings_button"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="top|end"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/settings"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_settings"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:id="@+id/guide_tabs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="6dp">
+
+        <TextView
+            android:id="@+id/tab_live"
+            style="@style/GuideTab"
+            android:text="@string/guide_live" />
+
+        <TextView
+            android:id="@+id/tab_recent"
+            style="@style/GuideTab"
+            android:text="@string/recent" />
+
+        <TextView
+            android:id="@+id/tab_lists"
+            style="@style/GuideTab"
+            android:text="@string/guide_lists" />
+
+        <TextView
+            android:id="@+id/tab_search"
+            style="@style/GuideTab"
+            android:contentDescription="@string/guide_search"
+            android:text="⌕" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:id="@+id/guide_browse"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+
+            <!-- Where the list stands; a tap climbs one level, as Back. The start gives
+                 way first: the deepest level is the one that matters. -->
+            <TextView
+                android:id="@+id/guide_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="start"
+                android:fontFamily="@font/outfit"
+                android:minHeight="36dp"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="16dp"
+                android:singleLine="true"
+                android:textColor="@color/accent"
+                android:textSize="13sp" />
+
+            <EditText
+                android:id="@+id/guide_search"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="8dp"
+                android:layout_marginBottom="8dp"
+                android:background="@drawable/field_bg"
+                android:fontFamily="@font/outfit"
+                android:hint="@string/search_hint"
+                android:imeOptions="actionSearch"
+                android:importantForAutofill="no"
+                android:inputType="text"
+                android:minHeight="44dp"
+                android:paddingHorizontal="12dp"
+                android:singleLine="true"
+                android:textColor="@color/text"
+                android:textColorHint="@color/muted"
+                android:textSize="16sp"
+                android:visibility="gone" />
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <ListView
+                    android:id="@+id/guide_channels"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:divider="@null"
+                    android:drawSelectorOnTop="true"
+                    android:listSelector="@drawable/guide_focus"
+                    android:scrollbarStyle="outsideOverlay" />
+
+                <TextView
+                    android:id="@+id/guide_empty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_margin="16dp"
+                    android:fontFamily="@font/outfit"
+                    android:textColor="@color/muted"
+                    android:textSize="15sp"
+                    android:visibility="gone" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/guide_full"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_margin="8dp"
+        android:background="@drawable/banner_bg"
+        android:ellipsize="end"
+        android:fontFamily="@font/outfit"
+        android:padding="10dp"
+        android:singleLine="true"
+        android:textColor="@color/text"
+        android:textSize="13sp"
+        android:visibility="gone" />
+</LinearLayout>

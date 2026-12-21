@@ -111,6 +111,9 @@
     <string name="guide_live">Live</string>
     <string name="guide_search">Search</string>
     <string name="guide_manage">Manage lists</string>
+    <string name="guide_channels">Channels</string>
+    <string name="guide_lists">Lists</string>
+    <string name="guide_all_lists">All lists</string>
     <string name="guide_peers">%d peers</string>
     <string name="live_count">Live · %d</string>
     <string name="zap_position">%1$d/%2$d · %3$s</string>

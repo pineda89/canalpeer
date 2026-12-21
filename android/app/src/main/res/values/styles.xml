@@ -29,6 +29,20 @@
         <item name="android:scaleType">fitCenter</item>
         <item name="android:background">@drawable/control_bg</item>
     </style>
+    <!-- The phone guide's tabs: filled while theirs is the level on screen. -->
+    <style name="GuideTab">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:layout_marginEnd">4dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/guide_row_bg</item>
+        <item name="android:fontFamily">@font/outfit</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">14sp</item>
+    </style>
     <style name="ControlTime">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>

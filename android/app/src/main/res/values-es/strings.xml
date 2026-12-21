@@ -110,6 +110,9 @@
     <string name="guide_live">En directo</string>
     <string name="guide_search">Buscar</string>
     <string name="guide_manage">Gestionar listas</string>
+    <string name="guide_channels">Canales</string>
+    <string name="guide_lists">Listas</string>
+    <string name="guide_all_lists">Todas las listas</string>
     <string name="guide_peers">%d peers</string>
     <string name="live_count">En directo · %d</string>
     <string name="zap_position">%1$d/%2$d · %3$s</string>

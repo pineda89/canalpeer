@@ -1,5 +1,6 @@
 package com.canalpeer.tv
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.PictureInPictureParams
@@ -17,7 +18,9 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.Rational
 import android.util.TypedValue
+import android.view.GestureDetector
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -225,7 +228,8 @@ class PlayerActivity : Activity(), GuideHost {
 
     @Deprecated("Back is the only way out on a TV remote")
     // Nothing playing (a bad link): no guide <-> full screen loop over black, Back leaves.
-    override fun onBackPressed() = when (backAction(!touch && controlsShown(), updateWaiting,
+    // The phone's guide climbs its levels first.
+    override fun onBackPressed() = if (guideShown() && guide.back()) Unit else when (backAction(!touch && controlsShown(), updateWaiting,
         guideShown() && playingId() != null, Playing.ctx != null && playingId() != null)) {
         Back.HIDE_CONTROLS -> {
             controls.hide()
@@ -360,6 +364,14 @@ class PlayerActivity : Activity(), GuideHost {
     private fun enterPip() {
         if (Build.VERSION.SDK_INT < 26 || !pipAllowed() || isInPictureInPictureMode) return
         enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
+    }
+
+    // A phone turned: the guide takes the layout for it; sideways while playing, the video takes the screen.
+    override fun onConfigurationChanged(c: Configuration) {
+        super.onConfigurationChanged(c)
+        guide.relayout()
+        if (guideShown() && rotateToFullscreen(touch, c.smallestScreenWidthDp,
+                c.orientation == Configuration.ORIENTATION_PORTRAIT, playingId() != null)) hideGuide()
     }
 
     override fun onPictureInPictureModeChanged(inPip: Boolean, config: Configuration) {
@@ -641,11 +653,31 @@ class PlayerActivity : Activity(), GuideHost {
             if (controls.visible(paused())) controls.hide() else controls.touched()
             render()
         }
+        // Full screen on a phone: a swipe up is the next channel, down the previous (as Down/Up on
+        // a remote). The detector takes every touch, so a swipe is never also a tap.
+        val minSwipe = 60 * resources.displayMetrics.density
+        val gestures = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onSingleTapUp(e: MotionEvent) = view.performClick()
+            override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
+                if (e1 == null || guideShown() || upDownAction(last?.vod == true, Playing.ctx != null) != UpDown.ZAP) return false
+                val d = swipeDelta(e2.x - e1.x, e2.y - e1.y, minSwipe)
+                if (d != 0) zap(d)
+                return d != 0
+            }
+        })
+        @SuppressLint("ClickableViewAccessibility") // a tap still goes through performClick
+        view.setOnTouchListener { _, e -> gestures.onTouchEvent(e); true }
         button(R.id.back5) { jump(-SEEK_STEP_MS) }
         button(R.id.forward5) { jump(SEEK_STEP_MS) }
         for (id in listOf(R.id.playPause, R.id.stop, R.id.infoButton, R.id.settingsButton, R.id.audioButton))
             button(id) { control(controlFor(id)!!) }
         button(R.id.fullscreen) { setFullscreen(!fullscreen) }
+        if (touch) { // the remote's OK opens the guide on a TV; a touch screen has this
+            findViewById<View>(R.id.channelsButton).apply {
+                visibility = View.VISIBLE
+                setOnClickListener { showGuide() }
+            }
+        }
         if (touch) { // phones send; a TV is where channels go
             findViewById<View>(R.id.sendButton).visibility = View.VISIBLE
             button(R.id.sendButton) { if (contentId.isNotEmpty()) sendSheet.open(contentId) { last.let { dlnaBlock(it?.phase, it?.vod == true) } } }
@@ -700,7 +732,7 @@ class PlayerActivity : Activity(), GuideHost {
         controlsView.visibility = if ((controls.visible(paused()) || settings.isOpen) && !isInPictureInPictureMode && !guideShown()) View.VISIBLE else View.GONE
         // While a message is up (finding, loading, failed) there is nothing to seek: the message wins.
         findViewById<View>(R.id.centre).visibility = if (statusView.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        for (id in listOf(R.id.playPause, R.id.guide_play_pause)) findViewById<ImageButton>(id).apply {
+        for (id in listOf(R.id.playPause, R.id.guide_play_pause)) findViewById<ImageButton>(id)?.apply { // the phone guide has no row of its own
             setImageResource(if (paused()) R.drawable.ic_play else R.drawable.ic_pause)
             contentDescription = getString(if (paused()) R.string.play else R.string.pause)
         }

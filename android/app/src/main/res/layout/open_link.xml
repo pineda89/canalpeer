@@ -20,6 +20,7 @@
             android:layout_weight="1" />
 
         <ImageView
+            android:id="@+id/mark"
             android:layout_width="96dp"
             android:layout_height="96dp"
             android:importantForAccessibility="no"
@@ -36,6 +37,7 @@
             android:textSize="34sp" />
 
         <TextView
+            android:id="@+id/tagline"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="40dp"

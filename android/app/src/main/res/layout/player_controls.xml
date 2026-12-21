@@ -104,6 +104,22 @@
             android:src="@drawable/ic_fullscreen" />
     </LinearLayout>
 
+    <!-- Touch screens only: back to the guide (a TV opens it with OK). -->
+    <TextView
+        android:id="@+id/channelsButton"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="16dp"
+        android:background="@drawable/control_bg"
+        android:fontFamily="@font/outfit"
+        android:gravity="center"
+        android:paddingHorizontal="18dp"
+        android:text="@string/guide_channels"
+        android:textColor="@color/ink"
+        android:textSize="16sp"
+        android:visibility="gone" />
+
     <!-- Bottom left, where a phone in portrait still has room for it; a
          movie's bar goes under it. -->
     <LinearLayout

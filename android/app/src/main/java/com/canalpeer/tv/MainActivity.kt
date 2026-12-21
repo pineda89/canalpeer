@@ -2,6 +2,7 @@ package com.canalpeer.tv
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
@@ -15,6 +16,7 @@ class MainActivity : Activity(), GuideHost {
     private lateinit var settings: SettingsPanel
     private val onEngine = { settings.refresh() } // the setting went back to Off behind the panel
     private val onFill: (String) -> Unit = { guide.fill(it) }
+    private var update: Release? = null // offered in the banner; a relayout shows it again
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,28 +29,45 @@ class MainActivity : Activity(), GuideHost {
             { settingRows(onVpn = { Mobile.setVpn(it, historyDir()) }, onDecoding = {}) },
             { if (Mobile.vpnInUse()) getString(R.string.vpn_in_use) else null })
         Updater.check(this) { release ->
-            val banner = findViewById<View>(R.id.guide_container).findViewById<TextView>(R.id.banner)
-            val offerText = getString(R.string.update_banner, release.name)
-            var busy = false
-            banner.text = offerText
-            banner.visibility = View.VISIBLE
-            // The APK is ~80 MB, minutes on a TV: the banner shows the download.
-            banner.setOnClickListener {
-                if (busy) return@setOnClickListener
-                Updater.offer(this, release,
-                    onProgress = { pct ->
-                        busy = true
-                        banner.text = if (pct < 0) getString(R.string.update_downloading)
-                            else getString(R.string.update_downloading_pct, pct)
-                    },
-                    onDone = { opened ->
-                        busy = false
-                        banner.text = if (opened) getString(R.string.update_installer) else offerText
-                    })
-            }
+            update = release
+            showUpdate(release)
         }
         Mobile.sync(cacheDir.absolutePath)
         offerNotes()
+    }
+
+    private fun showUpdate(release: Release) {
+        val banner = findViewById<View>(R.id.guide_container).findViewById<TextView>(R.id.banner)
+        val offerText = getString(R.string.update_banner, release.name)
+        var busy = false
+        banner.text = offerText
+        banner.visibility = View.VISIBLE
+        // The APK is ~80 MB, minutes on a TV: the banner shows the download.
+        banner.setOnClickListener {
+            if (busy) return@setOnClickListener
+            Updater.offer(this, release,
+                onProgress = { pct ->
+                    busy = true
+                    banner.text = if (pct < 0) getString(R.string.update_downloading)
+                        else getString(R.string.update_downloading_pct, pct)
+                },
+                onDone = { opened ->
+                    busy = false
+                    banner.text = if (opened) getString(R.string.update_installer) else offerText
+                })
+        }
+    }
+
+    // A phone turned: the guide in the layout for it (configChanges keeps this activity).
+    override fun onConfigurationChanged(c: Configuration) {
+        super.onConfigurationChanged(c)
+        if (guide.relayout()) update?.let(::showUpdate)
+    }
+
+    // The phone's guide climbs its levels first.
+    @Deprecated("Back")
+    override fun onBackPressed() {
+        @Suppress("DEPRECATION") if (!guide.back()) super.onBackPressed()
     }
 
     // The panel takes the remote's keys (and Back) while it is open; then the guide's own keys.

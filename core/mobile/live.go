@@ -26,7 +26,6 @@ const (
 	liveReserve     = 8 * time.Second  // of the budget, kept for the announce fallback
 	livePace        = 3 * time.Second  // background resolution: one id at most this often
 	liveConcurrency = 4                // trackers scraped, or channels announced, at once
-	announceWant    = 200
 	liveAnnounceCap = 50               // announces per refresh, when scrapes fail
 	liveFresh       = 25 * time.Minute // a channel checked longer ago is due again
 	liveBunch       = 15 * time.Minute // a refresh also takes these: checks bunch up instead of one each poll
@@ -68,8 +67,7 @@ func liveDefaults(cacheDir string) liveDeps {
 			return ace.Scrape(ctx, route.Dialer(), tracker, hashes)
 		},
 		announce: func(ctx context.Context, tracker string, hash [20]byte) (int, error) {
-			peers, err := ace.Announce(ctx, route.Dialer(), tracker, hash, ace.NewPeerID(), 0, announceWant)
-			return len(peers), err
+			return ace.AnnounceCount(ctx, route.Dialer(), tracker, hash, ace.NewPeerID())
 		},
 		local:   func(id string) (ace.Descriptor, bool) { return rc.local(id) },
 		queue:   bg.add,

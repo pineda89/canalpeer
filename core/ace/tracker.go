@@ -44,6 +44,39 @@ var TrackerTimeout = 5 * time.Second
 // Announce performs a BEP15 connect + announce against one udp:// tracker and
 // returns the compact IPv4 peer list.
 func Announce(ctx context.Context, d Dialer, trackerURL string, infohash, peerID [20]byte, port uint16, numWant int) ([]netip.AddrPort, error) {
+	resp, err := announce(ctx, d, trackerURL, infohash, peerID, port, numWant, 0, 0)
+	if err != nil {
+		return nil, err
+	}
+	body := resp[20:]
+	peers := make([]netip.AddrPort, 0, len(body)/6)
+	for i := 0; i+6 <= len(body); i += 6 {
+		addr := netip.AddrFrom4([4]byte(body[i : i+4]))
+		port := binary.BigEndian.Uint16(body[i+4 : i+6])
+		if port == 0 || addr.IsUnspecified() {
+			continue
+		}
+		peers = append(peers, netip.AddrPortFrom(addr, port))
+	}
+	return peers, nil
+}
+
+// AnnounceCount asks a udp:// tracker for a swarm's seeders plus leechers
+// without joining it: event stopped, no peers wanted, and left > 0 so the
+// tracker never counts this device as a seeder.
+func AnnounceCount(ctx context.Context, d Dialer, trackerURL string, infohash, peerID [20]byte) (int, error) {
+	resp, err := announce(ctx, d, trackerURL, infohash, peerID, 0, 0, 1, eventStopped)
+	if err != nil {
+		return 0, err
+	}
+	return int(binary.BigEndian.Uint32(resp[12:16])) + int(binary.BigEndian.Uint32(resp[16:20])), nil
+}
+
+const eventStopped = 3
+
+// announce sends one BEP15 announce and returns the reply: action(4) txn(4)
+// interval(4) leechers(4) seeders(4), then 6 bytes per peer.
+func announce(ctx context.Context, d Dialer, trackerURL string, infohash, peerID [20]byte, port uint16, numWant int, left uint64, event uint32) ([]byte, error) {
 	u, err := url.Parse(trackerURL)
 	if err != nil {
 		return nil, err
@@ -64,9 +97,9 @@ func Announce(ctx context.Context, d Dialer, trackerURL string, infohash, peerID
 	req = append(req, infohash[:]...)
 	req = append(req, peerID[:]...)
 	req = binary.BigEndian.AppendUint64(req, 0) // downloaded
-	req = binary.BigEndian.AppendUint64(req, 0) // left
+	req = binary.BigEndian.AppendUint64(req, left)
 	req = binary.BigEndian.AppendUint64(req, 0) // uploaded
-	req = binary.BigEndian.AppendUint32(req, 0) // event: none
+	req = binary.BigEndian.AppendUint32(req, event)
 	req = binary.BigEndian.AppendUint32(req, 0) // ip: sender's
 	req = binary.BigEndian.AppendUint32(req, randUint32())
 	req = binary.BigEndian.AppendUint32(req, uint32(int32(numWant)))
@@ -78,18 +111,7 @@ func Announce(ctx context.Context, d Dialer, trackerURL string, infohash, peerID
 	if len(resp) < 20 {
 		return nil, fmt.Errorf("announce %s: short response", host)
 	}
-	// action(4) txn(4) interval(4) leechers(4) seeders(4), then 6 bytes per peer
-	body := resp[20:]
-	peers := make([]netip.AddrPort, 0, len(body)/6)
-	for i := 0; i+6 <= len(body); i += 6 {
-		addr := netip.AddrFrom4([4]byte(body[i : i+4]))
-		port := binary.BigEndian.Uint16(body[i+4 : i+6])
-		if port == 0 || addr.IsUnspecified() {
-			continue
-		}
-		peers = append(peers, netip.AddrPortFrom(addr, port))
-	}
-	return peers, nil
+	return resp, nil
 }
 
 // udpConnect dials a udp:// tracker and performs the BEP15 connect. The

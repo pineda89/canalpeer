@@ -27,8 +27,10 @@ type fakeTracker struct {
 	// dropFirst ignores the first N requests, to exercise retries.
 	dropFirst atomic.Int32
 	// strayFirst sends a reply with the wrong txn before the real one.
-	strayFirst bool
-	errorMsg   string
+	strayFirst   bool
+	errorMsg     string
+	leechers     uint32 // reported in the announce header
+	lastAnnounce []byte
 }
 
 func startFakeTracker(t *testing.T, peers ...netip.AddrPort) *fakeTracker {
@@ -94,12 +96,13 @@ func (f *fakeTracker) serve() {
 			}
 			f.mu.Lock()
 			copy(f.infohash[:], req[16:36])
+			f.lastAnnounce = append([]byte(nil), req...)
 			f.mu.Unlock()
 			f.announces.Add(1)
 			resp := binary.BigEndian.AppendUint32(nil, actionAnnounce)
 			resp = binary.BigEndian.AppendUint32(resp, txn)
 			resp = binary.BigEndian.AppendUint32(resp, 60)
-			resp = binary.BigEndian.AppendUint32(resp, 0)
+			resp = binary.BigEndian.AppendUint32(resp, f.leechers)
 			resp = binary.BigEndian.AppendUint32(resp, uint32(len(f.peers)))
 			for _, p := range f.peers {
 				a := p.Addr().As4()
@@ -286,5 +289,23 @@ func TestScrapeTrackerError(t *testing.T) {
 	ft := startFakeTrackerWith(t, func(f *fakeTracker) { f.errorMsg = "no scrape here" })
 	if _, err := Scrape(context.Background(), &net.Dialer{}, ft.url(), [][20]byte{{1}}); err == nil || !strings.Contains(err.Error(), "no scrape here") {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestAnnounceCountJoinsNoSwarm(t *testing.T) {
+	ft := startFakeTrackerWith(t, func(f *fakeTracker) { f.leechers = 40 }, netip.MustParseAddrPort("1.2.3.4:8621"))
+	n, err := AnnounceCount(context.Background(), &net.Dialer{}, ft.url(), testIH, [20]byte{'R'})
+	if err != nil || n != 41 {
+		t.Fatalf("count %d %v: want seeders+leechers from the header", n, err)
+	}
+	ft.mu.Lock()
+	req := ft.lastAnnounce
+	ft.mu.Unlock()
+	// connID(8) action(4) txn(4) ih(20) peer(20) downloaded(8) left(8) uploaded(8) event(4) ip(4) key(4) numwant(4) port(2)
+	left := binary.BigEndian.Uint64(req[64:72])
+	event := binary.BigEndian.Uint32(req[80:84])
+	numWant := binary.BigEndian.Uint32(req[92:96])
+	if left == 0 || event != eventStopped || numWant != 0 {
+		t.Fatalf("left=%d event=%d numwant=%d", left, event, numWant)
 	}
 }

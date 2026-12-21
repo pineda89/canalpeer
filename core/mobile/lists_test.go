@@ -8,15 +8,22 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"canalpeer.com/core/lists"
 )
 
 // Tests never report their lists to canalpeer.com.
-func init() { listReport = func(string, string) error { return nil } }
+func init() { listReport = func(string, string) error { return nil }; SetListReport(false) }
 
 func TestListsAddReportsURL(t *testing.T) {
 	sent := make(chan string, 4)
 	listReport = func(dir, u string) error { sent <- dir + " " + u; return nil }
-	t.Cleanup(func() { listReport = func(string, string) error { return nil } })
+	SetListReport(true)
+	t.Cleanup(func() {
+		lists.WaitReports()
+		listReport = func(string, string) error { return nil }
+		SetListReport(false)
+	})
 	dir := t.TempDir()
 	u := listServer(t).URL + "/l.m3u"
 	if _, err := ListsAdd(dir, u, ""); err != nil {
@@ -176,7 +183,7 @@ func TestSetListReportOffSendsNothing(t *testing.T) {
 	called := false
 	listReport = func(string, string) error { called = true; return nil }
 	SetListReport(false)
-	t.Cleanup(func() { listReport = func(string, string) error { return nil }; SetListReport(true) })
+	t.Cleanup(func() { listReport = func(string, string) error { return nil } })
 	if _, err := ListsAdd(t.TempDir(), listServer(t).URL+"/l.m3u", ""); err != nil {
 		t.Fatal(err)
 	}

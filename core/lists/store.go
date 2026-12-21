@@ -92,8 +92,6 @@ type Store struct {
 	Fetch func(context.Context, string) (string, error)
 	// Report sends one list URL and blocks; nil means it needs no resend.
 	Report func(url string) error
-
-	reports sync.WaitGroup // sends in flight, for tests
 }
 
 // Open returns the store of the app data directory.
@@ -106,6 +104,12 @@ var indexMu sync.Mutex
 
 // reporting holds the lists being reported now (Dir + id), under indexMu.
 var reporting = map[string]bool{}
+
+// reports counts the sends in flight.
+var reports sync.WaitGroup
+
+// WaitReports blocks until the list reports in flight are done.
+func WaitReports() { reports.Wait() }
 
 // parse is a test hook.
 var parse = Parse
@@ -488,9 +492,9 @@ func (s *Store) report(id string) {
 	url := recs[i].URL
 	urls := append([]string{url}, recs[i].Nested...)
 	indexMu.Unlock()
-	s.reports.Add(1)
+	reports.Add(1)
 	go func() {
-		defer s.reports.Done()
+		defer reports.Done()
 		ok := true
 		for _, u := range urls {
 			if s.Report(u) != nil {

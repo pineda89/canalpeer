@@ -16,12 +16,17 @@ test:
 snapshot:
 	scripts/snapshot-descriptors.py
 
-# anacrolix/torrent: disable_libutp keeps its C++ uTP out (no libc++ in the APK);
+# anacrolix/torrent: purego_utp keeps its C++ uTP (go-libutp, via go-utp) out;
+# the APK has no libc++_shared.so, so libgojni.so needing it crashes at start.
+# (disable_libutp, the old tag, is ignored since anacrolix v1.65.0.)
 # -checklinkname=0 lets pion link to net internals on Android.
 android-aar: snapshot
 	rm -rf $(BUILDDIR) && mkdir -p $(BUILDDIR) android/app/libs
 	rsync -a core/ $(BUILDDIR)/core/
-	cd $(BUILDDIR)/core && $(HOME)/go/bin/gomobile bind -trimpath -tags disable_libutp -ldflags="-s -w -checklinkname=0" -target=android/arm,android/arm64,android/amd64 -androidapi 24 -o $(CURDIR)/android/app/libs/mobile.aar ./mobile
+	cd $(BUILDDIR)/core && $(HOME)/go/bin/gomobile bind -trimpath -tags purego_utp -ldflags="-s -w -checklinkname=0" -target=android/arm,android/arm64,android/amd64 -androidapi 24 -o $(CURDIR)/android/app/libs/mobile.aar ./mobile
+	@for so in $$(unzip -Z1 android/app/libs/mobile.aar 'jni/*/libgojni.so'); do \
+	  if unzip -p android/app/libs/mobile.aar $$so | strings | grep -qx 'libc++_shared.so'; then \
+	    echo "$$so needs libc++_shared.so (a C++ dependency got in, e.g. go-libutp): the app would crash at start" >&2; exit 1; fi; done
 
 android-test:
 	cd android && ./gradlew testDebugUnitTest
@@ -63,7 +68,7 @@ ios-vendor:
 ios-framework: snapshot
 	rm -rf $(BUILDDIR) && mkdir -p $(BUILDDIR)
 	rsync -a core/ $(BUILDDIR)/core/
-	cd $(BUILDDIR)/core && $(HOME)/go/bin/gomobile bind -trimpath -tags disable_libutp -ldflags="-s -w -checklinkname=0" -target=ios,iossimulator -iosversion 16.0 -o $(CURDIR)/ios/Frameworks/Mobile.xcframework ./mobile
+	cd $(BUILDDIR)/core && $(HOME)/go/bin/gomobile bind -trimpath -tags purego_utp -ldflags="-s -w -checklinkname=0" -target=ios,iossimulator -iosversion 16.0 -o $(CURDIR)/ios/Frameworks/Mobile.xcframework ./mobile
 
 ios-project: ios-vendor
 	python3 scripts/ios-strings.py

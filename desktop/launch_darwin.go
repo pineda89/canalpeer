@@ -74,8 +74,8 @@ func webViewOpener(string) windowOpener {
 }
 
 // launcherFrame is a windowFrame: mpv counts in points here, as the page does.
-func launcherFrame(slot cssRect) (start, move rect, shown, active, ok bool) {
-	var out [4]C.double
+func launcherFrame(slot cssRect) (start, move, screen rect, shown, active, ok bool) {
+	var out [8]C.double
 	res := C.cpLauncherFrame(C.double(slot.X), C.double(slot.Y), C.double(slot.W), C.double(slot.H), &out[0])
 	if res == 0 {
 		return
@@ -83,7 +83,8 @@ func launcherFrame(slot cssRect) (start, move rect, shown, active, ok bool) {
 	r := func(x, y C.double) rect {
 		return rect{int(math.Round(float64(x))), int(math.Round(float64(y))), int(math.Round(slot.W)), int(math.Round(slot.H))}
 	}
-	return r(out[2], out[3]), r(out[0], out[1]), res&2 != 0, res&4 != 0, true
+	screen = rect{int(out[4]), int(out[5]), int(out[6]), int(out[7])}
+	return r(out[2], out[3]), r(out[0], out[1]), screen, res&2 != 0, res&4 != 0, true
 }
 
 func focusLauncher() { C.cpFocusLauncher() }

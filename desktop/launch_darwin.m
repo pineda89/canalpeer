@@ -101,7 +101,8 @@ void cpCloseLauncher(void) {
 // cpLauncherFrame measures the mini slot (x, y, w, h: points in the page) on
 // screen: out[0..1] from the top-left of the main screen (where mpv's geometry
 // counts once its window is up), out[2..3] from the top-left of the window's
-// screen (where its --geometry counts). Returns 0 without a window, else 1 |
+// screen (where its --geometry counts), out[4..7] the visible area of that
+// screen as out[0..1] count. Returns 0 without a window, else 1 |
 // 2 when the window shows | 4 when the app has the keyboard.
 int cpLauncherFrame(double x, double y, double w, double h, double *out) {
 	__block int res = 0;
@@ -115,6 +116,11 @@ int cpLauncherFrame(double x, double y, double w, double h, double *out) {
 		out[1] = NSMaxY(main.frame) - top;
 		out[2] = left - on.frame.origin.x;
 		out[3] = NSMaxY(on.frame) - top;
+		NSRect v = on.visibleFrame;
+		out[4] = v.origin.x;
+		out[5] = NSMaxY(main.frame) - NSMaxY(v);
+		out[6] = v.size.width;
+		out[7] = v.size.height;
 		res = 1;
 		if (win.isVisible && !win.isMiniaturized && !NSApp.isHidden && win.isOnActiveSpace) res |= 2;
 		if (NSApp.isActive) res |= 4;

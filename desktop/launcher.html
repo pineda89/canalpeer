@@ -447,7 +447,9 @@ function follow(s) {
   $("minfo").textContent = parts.filter(Boolean).join(" · ");
   if (was === "full" && stage === "mini") land(at);
 }
-setInterval(() => { if (stage !== "none") req({op: "stage", slot: slotRect()}).then(follow); }, 300);
+// cover: a dialog is open, and the mini (a window of its own) would sit over it.
+const tellStage = () => { if (stage !== "none") req({op: "stage", slot: slotRect(), cover: $("veil").classList.contains("open")}).then(follow); };
+setInterval(tellStage, 300);
 
 // Logos: fetched by the core (cached on disk) only for rows on screen, a few at once.
 const logos = new Map(), logoQueue = [];
@@ -630,9 +632,11 @@ function openDialog(title, ok, danger, form) {
   $("dmsg").textContent = "";
   $("derr").classList.remove("shown");
   $("veil").classList.add("open");
+  tellStage();
 }
 function closeDialog(back) {
   $("veil").classList.remove("open");
+  tellStage();
   dialogOk = null;
   (back || dialogBack)?.focus();
 }

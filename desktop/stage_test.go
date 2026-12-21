@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 )
@@ -16,21 +17,30 @@ type fakeStage struct {
 	launcher int // the launcher took it back
 	stops    int
 	done     chan struct{}
+	gone     *sync.Once
 	shown    bool
 	at       rect
+	screen   rect
 }
 
 func newFakeStage() *fakeStage {
-	f := &fakeStage{ctl: newFakeCtl(), shown: true, at: rect{700, 100, 320, 180}}
+	f := &fakeStage{ctl: newFakeCtl(), shown: true, at: rect{700, 100, 320, 180}, screen: rect{0, 30, 1920, 1050}}
 	f.stage = &stage{
 		start: func(link string, at rect, keys func(string) bool) (*miniRun, error) {
 			f.starts = append(f.starts, link)
-			f.done = make(chan struct{})
+			done, gone := make(chan struct{}), &sync.Once{}
+			f.done, f.gone = done, gone
 			return &miniRun{m: f.ctl, play: func(l string) { f.plays = append(f.plays, l) },
-				focus: func() { f.focused++ }, stop: func() { f.stops++ }, done: f.done}, nil
+				focus: func() { f.focused++ }, done: done, stop: func() {
+					f.stops++
+					go func() { // mpv takes a moment to go
+						time.Sleep(50 * time.Millisecond)
+						gone.Do(func() { close(done) })
+					}()
+				}}, nil
 		},
-		frame: func(cssRect) (rect, rect, bool, bool, bool) {
-			return f.at, f.at, f.shown, true, true
+		frame: func(cssRect) (rect, rect, rect, bool, bool, bool) {
+			return f.at, f.at, f.screen, f.shown, true, true
 		},
 		focusLauncher: func() { f.launcher++ },
 	}
@@ -141,11 +151,11 @@ func TestStageFollowsTheLauncher(t *testing.T) {
 func TestStageMpvGoneIsNone(t *testing.T) {
 	f := newFakeStage()
 	f.pick("a", false, slot)
-	close(f.done)
-	for i := 0; i < 100 && f.report(cssRect{}) != stageNone; i++ {
+	f.gone.Do(func() { close(f.done) })
+	for i := 0; i < 100 && f.report(cssRect{}, false) != stageNone; i++ {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if f.report(cssRect{}) != stageNone {
+	if f.report(cssRect{}, false) != stageNone {
 		t.Fatal("mpv quit, the mini still plays")
 	}
 	if f.pick("b", false, slot); len(f.starts) != 2 {
@@ -193,5 +203,110 @@ func TestPlayerLeavesModeKeysToTheMini(t *testing.T) {
 	p.key("pause")
 	if m.count("cycle", "pause") != 1 {
 		t.Fatal("a key the mini left was lost")
+	}
+}
+
+func TestStageStopWaitsForMpv(t *testing.T) {
+	for name, end := range map[string]func(*fakeStage){
+		"esc in the guide":     func(f *fakeStage) { f.esc() },
+		"the launcher closing": func(f *fakeStage) { f.stop() },
+	} {
+		f := newFakeStage()
+		f.pick("a", false, slot)
+		done := f.done
+		end(f)
+		select {
+		case <-done:
+		default:
+			t.Errorf("%s returned with mpv still running", name)
+		}
+	}
+}
+
+func TestStageEscInMpvDoesNotWaitForItself(t *testing.T) {
+	f := newFakeStage()
+	f.pick("a", false, slot)
+	f.key("esc") // on mpv's goroutine, which ends only once this returns
+	select {
+	case <-f.done:
+		t.Fatal("the key waited for mpv to end")
+	default:
+	}
+}
+
+func TestMiniSocketIsNewEveryTime(t *testing.T) {
+	if a, b := miniIPC("mpv"), miniIPC("mpv"); a == b {
+		t.Fatalf("two minis share %s: the ending one would remove the new one's", a)
+	}
+}
+
+func TestStageHidesUnderADialog(t *testing.T) {
+	f := newFakeStage()
+	f.pick("a", false, slot)
+	f.report(slot, true)
+	f.tick(f.run)
+	if m := f.set("window-minimized"); m[len(m)-1] != "yes" {
+		t.Fatalf("dialog open: %v", m)
+	}
+	f.report(slot, false)
+	f.tick(f.run)
+	if m := f.set("window-minimized"); m[len(m)-1] != "no" {
+		t.Fatalf("dialog closed: %v", m)
+	}
+}
+
+func TestStageScalesTextToTheMini(t *testing.T) {
+	f := newFakeStage()
+	f.pick("a", false, slot)
+	f.at = rect{700, 100, 320, 180}
+	f.placed = rect{}
+	f.tick(f.run)
+	if o := f.set("osd-scale"); len(o) == 0 || o[len(o)-1] != "1.40" {
+		t.Fatalf("mini text: %v", o)
+	}
+	f.pick("a", true, slot)
+	if o := f.set("osd-scale"); o[len(o)-1] != "1" {
+		t.Fatalf("full screen text: %v", o)
+	}
+}
+
+func TestStageTakesTheKeyboardBack(t *testing.T) {
+	f := newFakeStage()
+	f.refocus = true
+	f.pick("a", false, slot)
+	was := f.launcher
+	f.ctl.mu.Lock()
+	f.ctl.props["focused"] = true
+	f.ctl.mu.Unlock()
+	f.tick(f.run)
+	if f.launcher != was+1 {
+		t.Fatal("mpv kept the keyboard in the mini")
+	}
+}
+
+func TestStageCrossesToAnotherScreen(t *testing.T) {
+	f := newFakeStage()
+	f.pick("a", false, slot)
+	right := rect{1920, 0, 1920, 1080}
+	for _, c := range []struct {
+		at, screen rect
+		want       []any // geometry sets on this tick
+	}{
+		{rect{2400, 200, 320, 180}, right, []any{"320x180+1919+200", "320x180+2400+200"}},                 // jumped right
+		{rect{2500, 200, 320, 180}, right, []any{"320x180+2500+200"}},                                     // moved on the same screen
+		{rect{300, 200, 320, 180}, rect{0, 30, 1920, 1050}, []any{"320x180+1601+200", "320x180+300+200"}}, // and back
+	} {
+		before := len(f.set("geometry"))
+		f.at, f.screen = c.at, c.screen
+		f.tick(f.run)
+		got := f.set("geometry")[before:]
+		if len(got) != len(c.want) {
+			t.Fatalf("to %v: %v, want %v", c.at, got, c.want)
+		}
+		for i := range got {
+			if got[i] != c.want[i] {
+				t.Fatalf("to %v: %v, want %v", c.at, got, c.want)
+			}
+		}
 	}
 }

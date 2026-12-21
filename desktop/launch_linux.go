@@ -247,7 +247,7 @@ func urlEvents() <-chan string { return nil }
 // launcherFrame is a windowFrame. GTK counts in logical pixels, mpv in the
 // screen's: both times the page's devicePixelRatio. On X11 mpv's geometry
 // counts from the top-left of the whole screen.
-func launcherFrame(slot cssRect) (start, move rect, shown, active, ok bool) {
+func launcherFrame(slot cssRect) (start, move, screen rect, shown, active, ok bool) {
 	type frame struct {
 		x, y          int32
 		shown, active bool
@@ -275,7 +275,7 @@ func launcherFrame(slot cssRect) (start, move rect, shown, active, ok bool) {
 	}
 	px := func(v float64) int { return int(math.Round(v * slot.DPR)) }
 	at := rect{px(float64(f.x) + slot.X), px(float64(f.y) + slot.Y), px(slot.W), px(slot.H)}
-	return at, at, f.shown, f.active, true
+	return at, at, rect{}, f.shown, f.active, true
 }
 
 func focusLauncher() {

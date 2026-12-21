@@ -38,10 +38,11 @@ func (r rect) geometry() string { return fmt.Sprintf("%dx%d+%d+%d", r.W, r.H, r.
 type cssRect struct{ X, Y, W, H, DPR float64 }
 
 // windowFrame is the launcher window as the mini needs it: where the slot is
-// on screen (start for mpv's --geometry, move for setting it later), whether
-// the window shows (not minimised or hidden) and whether it has the keyboard.
-// !ok when there is no window to measure.
-type windowFrame func(slot cssRect) (start, move rect, shown, active, ok bool)
+// on screen (start for mpv's --geometry, move for setting it later), the
+// visible area of the window's screen in move's units (zero where unknown),
+// whether the window shows (not minimised or hidden) and whether it has the
+// keyboard. !ok when there is no window to measure.
+type windowFrame func(slot cssRect) (start, move, screen rect, shown, active, ok bool)
 
 // miniRun is one mpv started for the mini.
 type miniRun struct {
@@ -52,12 +53,21 @@ type miniRun struct {
 	done  <-chan struct{}
 }
 
+// wait is until mpv is gone, at most 2 s (a stuck one is killed by then).
+func (r *miniRun) wait() {
+	select {
+	case <-r.done:
+	case <-time.After(2 * time.Second):
+	}
+}
+
 // stage is the mini/full state machine. keys are mpv's (the player's
 // goroutine); pick, esc and report the page's; tick a ticker's.
 type stage struct {
 	start         func(link string, at rect, keys func(k string) bool) (*miniRun, error)
 	frame         windowFrame
 	focusLauncher func()
+	refocus       bool // mpv may take the keyboard by itself (Windows, X11): the launcher takes it back
 
 	mu     sync.Mutex
 	mode   stageMode
@@ -67,6 +77,8 @@ type stage struct {
 	hidden bool
 	ontop  bool
 	settle time.Time // until then the mini is placed again on every tick: leaving full screen animates
+	cover  bool      // a dialog of the launcher is open: the mini must not sit over it
+	screen rect      // the visible area of the screen mpv's window is on
 }
 
 // pick is a channel row chosen in the guide (a click or Enter). playing: it is
@@ -78,7 +90,7 @@ func (s *stage) pick(id string, playing bool, slot cssRect) stageMode {
 	s.slot = slot
 	switch {
 	case s.mode == stageNone:
-		start, move, _, _, ok := s.frame(slot)
+		start, move, screen, _, _, ok := s.frame(slot)
 		if !ok || slot.W <= 0 {
 			return s.mode
 		}
@@ -86,7 +98,7 @@ func (s *stage) pick(id string, playing bool, slot cssRect) stageMode {
 		if err != nil {
 			return s.mode
 		}
-		s.run, s.mode, s.placed, s.hidden, s.ontop = run, stageMini, move, false, true
+		s.run, s.mode, s.placed, s.hidden, s.ontop, s.screen = run, stageMini, move, false, true, screen
 		run.m.command("set", "geometry", move.geometry()) // --geometry counts from mpv's screen, this from the main one
 		s.tellMini()
 		s.focusLauncher() // where mpv cannot be told not to take the keyboard (Windows, X11)
@@ -103,28 +115,38 @@ func (s *stage) pick(id string, playing bool, slot cssRect) stageMode {
 // esc is Esc in the guide: the mini stops; without one it does nothing.
 func (s *stage) esc() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	var run *miniRun
 	if s.mode == stageMini {
-		s.end()
+		run = s.end()
+	}
+	s.mu.Unlock()
+	if run != nil {
+		run.wait() // unlocked: mpv's last keys may be waiting for the lock
 	}
 }
 
-// report is the page's latest measure of the slot; the mode is its answer.
-func (s *stage) report(slot cssRect) stageMode {
+// report is the page's latest measure of the slot, and whether a dialog
+// covers the page; the mode is its answer.
+func (s *stage) report(slot cssRect, cover bool) stageMode {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if slot.W > 0 {
 		s.slot = slot
 	}
+	s.cover = cover
 	return s.mode
 }
 
 // stop ends the video, whatever the mode: the launcher is going away.
 func (s *stage) stop() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	var run *miniRun
 	if s.mode != stageNone {
-		s.end()
+		run = s.end()
+	}
+	s.mu.Unlock()
+	if run != nil {
+		run.wait()
 	}
 }
 
@@ -136,7 +158,7 @@ func (s *stage) key(k string) bool {
 	case s.mode == stageFull && (k == "esc" || k == "stop" || k == "guide" || k == "fullscreen"):
 		s.mini()
 	case s.mode == stageMini && (k == "esc" || k == "stop"):
-		s.end()
+		s.end() // no wait: this is mpv's own goroutine
 	case s.mode == stageMini && (k == "guide" || k == "fullscreen" || k == "full"):
 		s.full() // the mini clicked, or Enter while it has the keyboard
 	case k == "vpn-state": // the controls just loaded: tell them the size too
@@ -151,6 +173,7 @@ func (s *stage) key(k string) bool {
 func (s *stage) full() {
 	s.mode = stageFull
 	s.tellMini()
+	s.run.m.command("set", "osd-scale", "1")
 	s.run.m.command("set", "ontop", "no") // other windows above it again once it is left
 	s.run.m.command("set", "fullscreen", "yes")
 	s.run.focus()
@@ -167,10 +190,12 @@ func (s *stage) mini() {
 	s.focusLauncher()
 }
 
-func (s *stage) end() {
-	s.mode = stageNone
-	s.run.stop()
-	s.run = nil
+// end stops mpv and returns its run, for the caller to wait on once unlocked.
+func (s *stage) end() *miniRun {
+	run := s.run
+	s.mode, s.run = stageNone, nil
+	run.stop()
+	return run
 }
 
 func (s *stage) tellMini() {
@@ -182,23 +207,43 @@ func (s *stage) tellMini() {
 // place puts the mini over the slot, out of sight with the launcher and
 // above other windows only while the launcher has the keyboard.
 func (s *stage) place(force bool) {
-	_, move, shown, active, ok := s.frame(s.slot)
+	_, move, screen, shown, active, ok := s.frame(s.slot)
 	if !ok {
 		return
 	}
 	m := s.run.m
+	shown = shown && !s.cover
 	if shown == s.hidden || force {
 		s.hidden = !shown
 		m.command("set", "window-minimized", yesNo(s.hidden))
 	}
+	if shown && screen != s.screen && screen != (rect{}) && s.screen != (rect{}) {
+		// macOS keeps a moved window touching the screen it is on: a jump to
+		// another one goes through a rect still touching it but mostly off it.
+		m.command("set", "geometry", bridge(move, s.screen).geometry())
+		force = true
+	}
+	if shown {
+		s.screen = screen
+	}
 	if shown && (move != s.placed || force) {
 		s.placed = move
 		m.command("set", "geometry", move.geometry())
+		// mpv scales its text to 720 lines: about 14 px in the mini, whatever its size.
+		m.command("set", "osd-scale", fmt.Sprintf("%.2f", max(1, 252/float64(max(move.H, 1)))))
 	}
 	if active != s.ontop || force {
 		s.ontop = active
 		m.command("set", "ontop", yesNo(active))
 	}
+}
+
+// bridge is t moved the least for it to keep touching screen o (mpv's
+// constrainFrameRect: a column or row of it on o, its top not above o's).
+func bridge(t, o rect) rect {
+	t.X = min(max(t.X, o.X-t.W+1), o.X+o.W-1)
+	t.Y = min(max(t.Y, o.Y), o.Y+o.H-1)
+	return t
 }
 
 // tick follows the launcher window while the video is small.
@@ -207,6 +252,9 @@ func (s *stage) tick(run *miniRun) {
 	defer s.mu.Unlock()
 	if s.run == run && s.mode == stageMini {
 		s.place(time.Now().Before(s.settle))
+		if f, _ := run.m.get("focused"); s.refocus && f == true {
+			s.focusLauncher()
+		}
 	}
 }
 
@@ -243,6 +291,7 @@ func (s *stage) op(z *zapContext, req string) (string, bool) {
 		Rows  []zapRow `json:"rows"`
 		Index int      `json:"index"`
 		Slot  cssRect  `json:"slot"`
+		Cover bool     `json:"cover"`
 	}
 	if json.Unmarshal([]byte(req), &r) != nil {
 		return "", false
@@ -259,9 +308,9 @@ func (s *stage) op(z *zapContext, req string) (string, bool) {
 		m = s.pick(id, playing, r.Slot)
 	case "esc":
 		s.esc()
-		m = s.report(cssRect{})
+		m = s.report(cssRect{}, r.Cover)
 	case "stage":
-		m = s.report(r.Slot)
+		m = s.report(r.Slot, r.Cover)
 	default:
 		return "", false
 	}

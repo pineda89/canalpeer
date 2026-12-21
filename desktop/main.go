@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"canalpeer.com/core/mobile"
@@ -140,7 +141,8 @@ func app() int {
 	var launch launchFunc
 	var mini *stage // the guide's mini video; nil where windows cannot be placed
 	if miniAvailable() {
-		mini = &stage{start: startMini(bin, conf, script, data), frame: launcherFrame, focusLauncher: focusLauncher}
+		mini = &stage{start: startMini(bin, conf, script, data), frame: launcherFrame, focusLauncher: focusLauncher,
+			refocus: runtime.GOOS != "darwin"} // macOS: --focus-on=never
 	}
 	if open := webViewOpener(data); open != nil {
 		view := func() launcherView {
@@ -265,11 +267,18 @@ func appPlayer(m mpvCtl, data string) *player {
 	return p
 }
 
+// miniRuns numbers the minis' mpv sockets.
+var miniRuns atomic.Int64
+
+// miniIPC is a new socket per mini: never one an ending mpv still owns, or
+// that its goroutine removes once it is gone.
+func miniIPC(bin string) string { return fmt.Sprintf("%s-mini%d", ipcPath(bin), miniRuns.Add(1)) }
+
 // startMini runs mpv for the guide's mini at the slot, link playing; the
 // update offer stays on the launcher.
 func startMini(bin, conf, script, data string) func(link string, at rect, keys func(string) bool) (*miniRun, error) {
 	return func(link string, at rect, keys func(string) bool) (*miniRun, error) {
-		ipc := ipcPath(bin) + "-mini" // not a player's that has just ended
+		ipc := miniIPC(bin)
 		ctx, cancel := context.WithCancel(context.Background())
 		m, cmd, err := startMpv(ctx, bin, append(mpvArgs(ipc, conf, script), miniArgs(at)...), ipc)
 		if err != nil {

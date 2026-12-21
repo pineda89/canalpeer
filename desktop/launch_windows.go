@@ -105,7 +105,7 @@ window.cpLists = req => new Promise(r => { const n = ++window._cpN; window._cpWa
 // launcherFrame is a windowFrame. The page's CSS pixels times its
 // devicePixelRatio are the window's physical pixels, mpv's unit here; mpv
 // counts --geometry from the top-left of the monitor its window is on.
-func launcherFrame(slot cssRect) (start, move rect, shown, active, ok bool) {
+func launcherFrame(slot cssRect) (start, move, screen rect, shown, active, ok bool) {
 	h := launcherHwnd.Load()
 	if h == 0 {
 		return
@@ -127,7 +127,8 @@ func launcherFrame(slot cssRect) (start, move rect, shown, active, ok bool) {
 	iconic, _, _ := isIconic.Call(h)
 	visible, _, _ := isWindowVisible.Call(h)
 	fg, _, _ := getForegroundWindow.Call()
-	return at, at, iconic == 0 && visible != 0, fg == h, true
+	// shortcut: a move to another monitor is not followed (untested here); upgrade with a Windows test machine.
+	return at, at, rect{}, iconic == 0 && visible != 0, fg == h, true
 }
 
 func focusLauncher() {

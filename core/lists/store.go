@@ -37,12 +37,14 @@ var (
 
 // Nested is a list a W3U points to that could not be had.
 type Nested struct {
-	URL string `json:"url"`
-	Err string `json:"err"`
+	URL   string `json:"url"`
+	Err   string `json:"err"`
+	Shown string `json:"shown"`
 }
 
 // Info describes one list. FetchedAt is when its last good copy was
 // downloaded (0 = never); FailedSince is the first failure since (0 = fine).
+// Groups, Shown, Label and Status are derived by describe, never stored.
 type Info struct {
 	ID          string   `json:"id"`
 	URL         string   `json:"url"`
@@ -53,6 +55,10 @@ type Info struct {
 	FailedSince int64    `json:"failedSince"`
 	Err         string   `json:"err"`
 	Broken      []Nested `json:"broken"`
+	Groups      int      `json:"groups"`
+	Shown       string   `json:"shown"`
+	Label       string   `json:"label"`
+	Status      string   `json:"status"`
 }
 
 // record is what the index keeps per list; the apps only ever see Info.
@@ -151,8 +157,31 @@ func (s *Store) readIndex() []record {
 	return recs
 }
 
+// stored is a record as the index keeps it: its shallower empty fields hide
+// the derived ones of Info.
+type stored struct {
+	record
+	Groups *int     `json:"groups,omitempty"`
+	Shown  *string  `json:"shown,omitempty"`
+	Label  *string  `json:"label,omitempty"`
+	Status *string  `json:"status,omitempty"`
+	Broken []broken `json:"broken"`
+}
+
+type broken struct {
+	URL string `json:"url"`
+	Err string `json:"err"`
+}
+
 func (s *Store) writeIndex(recs []record) error {
-	b, err := json.Marshal(recs)
+	out := make([]stored, len(recs))
+	for i, r := range recs {
+		out[i] = stored{record: r, Broken: []broken{}}
+		for _, n := range r.Broken {
+			out[i].Broken = append(out[i].Broken, broken{n.URL, n.Err})
+		}
+	}
+	b, err := json.Marshal(out)
 	if err != nil {
 		return err
 	}
@@ -272,6 +301,52 @@ func (s *Store) Rename(id, name string) error {
 	return s.writeIndex(recs)
 }
 
+// Edit saves a list as the user left it: a new name keeps its copy, a new URL
+// replaces it in place and downloads it as Add does.
+func (s *Store) Edit(ctx context.Context, id, url, name string) (Info, error) {
+	url, name = strings.TrimSpace(url), CleanName(name)
+	indexMu.Lock()
+	recs := s.readIndex()
+	i := find(recs, id)
+	if i < 0 {
+		indexMu.Unlock()
+		return Info{}, errNotFound
+	}
+	if url == recs[i].URL {
+		defer indexMu.Unlock()
+		if recs[i].Name != name {
+			recs[i].Name = name
+			if err := s.writeIndex(recs); err != nil {
+				return Info{}, err
+			}
+		}
+		return s.describe(recs[i]), nil
+	}
+	if err := CheckURL(url); err != nil {
+		indexMu.Unlock()
+		return Info{}, err
+	}
+	newID := listID(url)
+	if find(recs, newID) >= 0 {
+		indexMu.Unlock()
+		return Info{}, ErrExists
+	}
+	recs[i] = record{Info: Info{ID: newID, URL: url, Name: name}}
+	err := s.writeIndex(recs)
+	if err == nil {
+		s.removeCopies(id)
+	}
+	indexMu.Unlock()
+	if err != nil {
+		return Info{}, err
+	}
+	info, err := s.Refresh(ctx, newID, true)
+	if err == nil {
+		s.report(newID)
+	}
+	return info, err
+}
+
 func code(err error) string {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return errUnreachable.Error()
@@ -298,7 +373,7 @@ func (s *Store) Refresh(ctx context.Context, id string, force bool) (Info, error
 	}
 	indexMu.Unlock()
 	if !force && rec.FetchedAt != 0 && s.Now().Sub(time.Unix(rec.FetchedAt, 0)) < Stale {
-		return rec.info(), nil
+		return s.describe(rec), nil
 	}
 
 	text, err := s.Fetch(ctx, rec.URL)
@@ -354,7 +429,7 @@ func (s *Store) Refresh(ctx context.Context, id string, force bool) (Info, error
 			r.FailedSince = now
 		}
 	} else if werr := writeFile(s.Dir, id+".txt", []byte(text)); werr != nil {
-		return r.info(), werr
+		return s.describe(*r), werr
 	} else {
 		r.Err, r.FailedSince, r.FetchedAt = "", 0, now
 		r.Nested, r.Broken = nested, nil
@@ -364,7 +439,7 @@ func (s *Store) Refresh(ctx context.Context, id string, force bool) (Info, error
 			if results[j].err != nil {
 				r.Broken = append(r.Broken, Nested{URL: u, Err: code(results[j].err)})
 			} else if werr := writeFile(s.Dir, filepath.Base(s.nestedPath(id, u)), []byte(results[j].text)); werr != nil {
-				return r.info(), werr
+				return s.describe(*r), werr
 			}
 		}
 		s.removeCopies(id, keep...)
@@ -374,7 +449,7 @@ func (s *Store) Refresh(ctx context.Context, id string, force bool) (Info, error
 		r.Channels += len(p.Entries)
 		r.Unsupported += p.Unsupported
 	}
-	return r.info(), s.writeIndex(recs)
+	return s.describe(*r), s.writeIndex(recs)
 }
 
 // RefreshStale refreshes the lists older than Stale and reports the lists not
@@ -430,17 +505,39 @@ func (s *Store) records() []record {
 func (s *Store) Lists() []Info {
 	out := []Info{}
 	for _, r := range s.records() {
-		out = append(out, r.info())
+		out = append(out, s.describe(r))
 	}
 	return out
 }
 
-// info is the record as the apps see it, broken always an array in JSON.
-func (r record) info() Info {
-	if r.Broken == nil {
-		r.Broken = []Nested{}
+// describe is the record as the apps see it: broken always an array in JSON,
+// and the derived fields filled in.
+func (s *Store) describe(r record) Info {
+	i := r.Info
+	i.Broken = []Nested{}
+	for _, n := range r.Broken {
+		n.Shown = Shown(n.URL)
+		i.Broken = append(i.Broken, n)
 	}
-	return r.Info
+	groups := map[string]bool{}
+	for _, p := range s.copies(r) {
+		for _, e := range p.Entries {
+			groups[e.Group] = true
+		}
+	}
+	i.Groups, i.Shown, i.Label = len(groups), Shown(r.URL), r.Name
+	if i.Label == "" {
+		i.Label = i.Shown
+	}
+	switch {
+	case r.FetchedAt == 0:
+		i.Status = "never"
+	case r.FailedSince > 0:
+		i.Status = "down"
+	default:
+		i.Status = "fine"
+	}
+	return i
 }
 
 func (s *Store) entries(id string) ([]Entry, error) {

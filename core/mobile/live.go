@@ -64,9 +64,11 @@ func liveDefaults(cacheDir string) liveDeps {
 
 // Live ranks the channels of the user's lists by the peers their trackers
 // report: {"channels": [{"id", "name", "logo", "peers"}...], "noData",
-// "waiting"}. Only channels with peers are listed, most first; noData means
+// "waiting", "state"}. Only channels with peers are listed, most first; noData means
 // no tracker answered at all; waiting counts channels without a descriptor
-// yet, which are resolved in the background. It blocks up to 20 s: call it
+// yet, which are resolved in the background. state is what the screen says:
+// "rows", "noData", "waiting" (never "nobody" while resolving) or "nobody".
+// It blocks up to 20 s: call it
 // off the main thread.
 func Live(dataDir, cacheDir string) string {
 	return live(dataDir, liveDefaults(cacheDir))
@@ -166,6 +168,7 @@ func live(dataDir string, deps liveDeps) string {
 		Channels []lists.Row `json:"channels"`
 		NoData   bool        `json:"noData"`
 		Waiting  int         `json:"waiting"`
+		State    string      `json:"state"`
 	}{Channels: []lists.Row{}, NoData: len(chans) > 0 && !slices.Contains(answered, true), Waiting: waiting}
 	for i, c := range chans {
 		if peers[i] > 0 {
@@ -174,6 +177,16 @@ func live(dataDir string, deps liveDeps) string {
 		}
 	}
 	slices.SortStableFunc(out.Channels, func(a, b lists.Row) int { return cmp.Compare(b.Peers, a.Peers) })
+	switch {
+	case len(out.Channels) > 0:
+		out.State = "rows"
+	case out.NoData:
+		out.State = "noData"
+	case waiting > 0:
+		out.State = "waiting"
+	default:
+		out.State = "nobody"
+	}
 	b, _ := json.Marshal(out)
 	return string(b)
 }

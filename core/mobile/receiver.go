@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
 
+	"canalpeer.com/core/lists"
 	"rsc.io/qr"
 )
 
@@ -17,9 +20,11 @@ import (
 //go:embed receiver.html
 var receiverPage []byte
 
-// Receiver is what the TV app does when a phone sends it a channel.
+// Receiver is what the TV app does when a phone sends it a channel or a list
+// link.
 type Receiver interface {
-	Play(id string) // a normalized content id
+	Play(id string)   // a normalized content id
+	Fill(text string) // a list URL, for the field the TV shows
 	Stop()
 }
 
@@ -27,12 +32,22 @@ var receiver struct {
 	mu   sync.Mutex
 	srv  *http.Server
 	port int
+	fill bool
+}
+
+// ReceiverFill is on while the TV waits for a list link: then every link a
+// phone sends fills the field, an engine's link included.
+func ReceiverFill(on bool) {
+	receiver.mu.Lock()
+	defer receiver.mu.Unlock()
+	receiver.fill = on
 }
 
 // Listen starts the TV's receiver on all IPv4 interfaces and returns its port,
-// for the NSD record: POST /play {"id":"…"} calls r.Play, POST /stop calls
-// r.Stop, and GET / is the page that posts to /play. A plain listener, never through WARP. A new Listen replaces the
-// previous one.
+// for the NSD record: POST /play {"id":"…"} calls r.Play (body "channel") or,
+// for a list URL, r.Fill (body "list"); POST /stop calls r.Stop, and GET / is
+// the page that posts to /play. A plain listener, never through WARP. A new
+// Listen replaces the previous one.
 func Listen(r Receiver) (int, error) {
 	ln, err := net.Listen("tcp4", "0.0.0.0:0")
 	if err != nil {
@@ -49,12 +64,30 @@ func Listen(r Receiver) (int, error) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		id, err := Normalize(body.ID)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+		text := strings.TrimSpace(body.ID)
+		u, uerr := url.Parse(text)
+		list := uerr == nil && lists.CheckURL(text) == nil && !canalpeerHost(u)
+		receiver.mu.Lock()
+		fill := receiver.fill
+		receiver.mu.Unlock()
+		if fill {
+			if !list {
+				http.Error(w, "not_a_list", http.StatusBadRequest)
+				return
+			}
+			r.Fill(text)
+			w.Write([]byte("list"))
 			return
 		}
-		r.Play(id)
+		if id, err := Normalize(text); err == nil {
+			r.Play(id)
+			w.Write([]byte("channel"))
+		} else if list {
+			r.Fill(text)
+			w.Write([]byte("list"))
+		} else {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		}
 	})
 	mux.HandleFunc("POST /stop", func(http.ResponseWriter, *http.Request) { r.Stop() })
 	receiver.mu.Lock()

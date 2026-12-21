@@ -213,7 +213,7 @@ func TestNestedW3U(t *testing.T) {
 	w.set("https://p", w3u("https://n1", "https://n2"))
 	w.set("https://n1", m3u("N1a|F1|1", "N1b|F2|2"))
 	info, _ := s.Add(ctx, "https://p", "")
-	if info.Channels != 3 || len(info.Broken) != 1 || info.Broken[0] != (Nested{URL: "https://n2", Err: "unreachable"}) {
+	if info.Channels != 3 || len(info.Broken) != 1 || info.Broken[0] != (Nested{URL: "https://n2", Err: "unreachable", Shown: "n2"}) {
 		t.Fatalf("info = %+v", info)
 	}
 	groups, _ := s.Groups(info.ID)
@@ -417,5 +417,181 @@ func TestReportedSurvivesReopen(t *testing.T) {
 	b, _ := json.Marshal(s.Lists())
 	if strings.Contains(string(b), "reported") {
 		t.Fatalf("JSON leaks reported: %s", b)
+	}
+}
+
+func TestEditNameOnlyKeepsCopy(t *testing.T) {
+	s, w, _ := newStore(t)
+	ctx := context.Background()
+	w.set("https://a/l", m3u("A|G|1", "B|G|2"))
+	info, _ := s.Add(ctx, "https://a/l", "Old")
+	w.took()
+	got, err := s.Edit(ctx, info.ID, "  https://a/l ", "New")
+	if err != nil || got.Name != "New" || got.Channels != 2 || got.ID != info.ID {
+		t.Fatalf("edit: %+v %v", got, err)
+	}
+	if f := w.took(); len(f) != 0 {
+		t.Fatalf("fetched %v", f)
+	}
+	index := filepath.Join(s.Dir, indexFile)
+	before, _ := os.Stat(index)
+	if again, err := s.Edit(ctx, info.ID, "https://a/l", "New"); err != nil || !reflect.DeepEqual(again, got) {
+		t.Fatalf("unchanged: %+v %v", again, err)
+	}
+	if after, _ := os.Stat(index); !os.SameFile(before, after) {
+		t.Fatal("index written for an unchanged edit")
+	}
+}
+
+func TestEditURLRefetchesInPlace(t *testing.T) {
+	s, w, c := newStore(t)
+	ctx := context.Background()
+	var sent []string
+	s.Report = func(u string) { sent = append(sent, u) }
+	w.set("https://a", w3u("https://gone"))
+	w.set("https://b", m3u("B|G|2"))
+	w.set("https://c", m3u("C|G|3", "D|G|4"))
+	a, _ := s.Add(ctx, "https://a", "A")
+	b, _ := s.Add(ctx, "https://b", "B")
+	if len(a.Broken) != 1 {
+		t.Fatalf("a = %+v", a)
+	}
+	c.t = t0.Add(time.Hour)
+	sent = nil
+	w.took()
+	got, err := s.Edit(ctx, a.ID, "https://c", "C")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls := reopen(s).Lists()
+	if len(ls) != 2 || ls[0].ID != listID("https://c") || ls[1].ID != b.ID || got.ID != ls[0].ID || got.Name != "C" || got.Channels != 2 {
+		t.Fatalf("lists = %+v, got %+v", ls, got)
+	}
+	if f := w.took(); !reflect.DeepEqual(f, []string{"https://c"}) {
+		t.Fatalf("fetched %v", f)
+	}
+	if left, _ := filepath.Glob(filepath.Join(s.Dir, a.ID+"*.txt")); len(left) != 0 {
+		t.Fatalf("old copies left: %v", left)
+	}
+	if !reflect.DeepEqual(sent, []string{"https://c"}) {
+		t.Fatalf("reported %v", sent)
+	}
+	rec := s.records()[0]
+	if len(rec.Broken) != 0 || len(rec.Nested) != 0 || rec.Reported != c.t.Unix() {
+		t.Fatalf("record = %+v", rec)
+	}
+}
+
+func TestEditRejects(t *testing.T) {
+	s, w, _ := newStore(t)
+	ctx := context.Background()
+	w.set("https://a", m3u("A|G|1"))
+	w.set("https://b", m3u("B|G|2"))
+	a, _ := s.Add(ctx, "https://a", "A")
+	s.Add(ctx, "https://b", "B")
+	before, _ := os.ReadFile(filepath.Join(s.Dir, indexFile))
+	for _, c := range []struct{ id, url, code string }{
+		{a.ID, "ftp://x", "bad_url"},
+		{a.ID, "https://b", "exists"},
+		{"nope", "https://z", "not_found"},
+	} {
+		if _, err := s.Edit(ctx, c.id, c.url, "X"); err == nil || err.Error() != c.code {
+			t.Errorf("%s %s: %v, want %s", c.id, c.url, err, c.code)
+		}
+	}
+	if after, _ := os.ReadFile(filepath.Join(s.Dir, indexFile)); string(after) != string(before) {
+		t.Fatal("index changed")
+	}
+	if rows, _ := s.Channels(a.ID, "G"); len(rows) != 1 {
+		t.Fatal("copy lost")
+	}
+}
+
+func TestEditFailedDownloadKeepsEntry(t *testing.T) {
+	s, w, _ := newStore(t)
+	ctx := context.Background()
+	w.set("https://a", m3u("A|G|1"))
+	a, _ := s.Add(ctx, "https://a", "A")
+	got, err := s.Edit(ctx, a.ID, "https://down", "A")
+	if err != nil || got.Err != "unreachable" || got.Channels != 0 || got.FetchedAt != 0 {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	if ls := s.Lists(); len(ls) != 1 || ls[0].ID != listID("https://down") {
+		t.Fatalf("lists = %+v", ls)
+	}
+}
+
+func TestListsGroupsAndShown(t *testing.T) {
+	s, w, _ := newStore(t)
+	ctx := context.Background()
+	w.set("https://a/x/l.m3u", m3u("A|F1|1", "C||3", "B|Moto|2"))
+	w.set("https://p/top", w3u("https://n/deep/gone"))
+	s.Add(ctx, "https://a/x/l.m3u", "")
+	s.Add(ctx, "https://p/top", "")
+	ls := reopen(s).Lists()
+	if ls[0].Groups != 3 || ls[0].Shown != Shown("https://a/x/l.m3u") || ls[0].Shown == "" {
+		t.Fatalf("info = %+v", ls[0])
+	}
+	if len(ls[1].Broken) != 1 || ls[1].Broken[0].Shown != "n/…/gone" {
+		t.Fatalf("broken = %+v", ls[1].Broken)
+	}
+}
+
+func TestReturnedInfoIsDescribed(t *testing.T) {
+	s, w, _ := newStore(t)
+	ctx := context.Background()
+	w.set("https://a/l", m3u("A|F1|1", "C||3", "B|Moto|2"))
+	w.set("https://b/l", m3u("A|F1|1", "C||3", "B|Moto|2"))
+	added, _ := s.Add(ctx, "https://a/l", "")
+	refreshed, _ := s.Refresh(ctx, added.ID, true)
+	edited, _ := s.Edit(ctx, added.ID, "https://b/l", "")
+	renamed, _ := s.Edit(ctx, edited.ID, "https://b/l", "Named")
+	for _, i := range []Info{added, refreshed, edited, renamed, s.Lists()[0]} {
+		if i.Groups != 3 || i.Shown == "" || i.Label == "" || i.Status != "fine" {
+			t.Errorf("not described: %+v", i)
+		}
+	}
+	b, _ := os.ReadFile(filepath.Join(s.Dir, indexFile))
+	for _, k := range []string{`"groups"`, `"shown"`, `"label"`, `"status"`} {
+		if strings.Contains(string(b), k) {
+			t.Errorf("stored %s: %s", k, b)
+		}
+	}
+}
+
+func TestStoredIndexStillLoads(t *testing.T) {
+	s, _, _ := newStore(t)
+	os.MkdirAll(s.Dir, 0o755)
+	// As Task 3's store wrote it.
+	old := `[{"id":"abcd1234","url":"https://a/l","name":"N","channels":1,"unsupported":0,"fetchedAt":5,"failedSince":0,"err":"","broken":[{"url":"https://n","err":"unreachable"}],"reported":5,"nested":["https://n"]}]`
+	os.WriteFile(filepath.Join(s.Dir, indexFile), []byte(old), 0o644)
+	ls := s.Lists()
+	if len(ls) != 1 || ls[0].Name != "N" || ls[0].Broken[0].Shown != "n" || ls[0].Status != "fine" || s.records()[0].Reported != 5 {
+		t.Fatalf("lists = %+v", ls)
+	}
+}
+
+func TestLabelFallsBackToShown(t *testing.T) {
+	s, w, _ := newStore(t)
+	ctx := context.Background()
+	w.set("https://a/l", m3u("A|G|1"))
+	w.set("https://b/l", m3u("A|G|1"))
+	if i, _ := s.Add(ctx, "https://a/l", ""); i.Label != Shown("https://a/l") {
+		t.Fatalf("unnamed: %+v", i)
+	}
+	if i, _ := s.Add(ctx, "https://b/l", "Amigos"); i.Label != "Amigos" {
+		t.Fatalf("named: %+v", i)
+	}
+}
+
+func TestStatus(t *testing.T) {
+	s, _, _ := newStore(t)
+	for _, c := range []struct {
+		fetched, failed int64
+		want            string
+	}{{5, 0, "fine"}, {5, 6, "down"}, {0, 6, "never"}, {0, 0, "never"}} {
+		if got := s.describe(record{Info: Info{URL: "https://a/l", FetchedAt: c.fetched, FailedSince: c.failed}}).Status; got != c.want {
+			t.Errorf("%d/%d: %s, want %s", c.fetched, c.failed, got, c.want)
+		}
 	}
 }

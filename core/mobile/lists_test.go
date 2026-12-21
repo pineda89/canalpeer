@@ -63,7 +63,7 @@ func TestListsJSONShapes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	info := []string{"broken", "channels", "err", "failedSince", "fetchedAt", "id", "name", "unsupported", "url"}
+	info := []string{"broken", "channels", "err", "failedSince", "fetchedAt", "groups", "id", "label", "name", "shown", "status", "unsupported", "url"}
 	var id struct{ ID string }
 	json.Unmarshal([]byte(added), &id)
 	for _, c := range []struct {
@@ -73,6 +73,7 @@ func TestListsJSONShapes(t *testing.T) {
 		{added, info},
 		{Lists(dir), info},
 		{ListsRefresh(dir, id.ID, true), info},
+		{must(ListsEdit(dir, id.ID, srv.URL+"/l.m3u", "Other")), info},
 		{ListGroups(dir, id.ID), []string{"count", "name"}},
 		{ListChannels(dir, id.ID, "G"), []string{"id", "logo", "name"}},
 		{ListSearch(dir, "one"), []string{"id", "logo", "name"}},
@@ -120,5 +121,60 @@ func TestListsAddErrorCodes(t *testing.T) {
 	}
 	if _, err := ListsAdd(dir, srv.URL+"/new", ""); err == nil || err.Error() != "too_many" {
 		t.Fatalf("too many: %v", err)
+	}
+}
+
+func must(s string, err error) string {
+	if err != nil {
+		panic(err)
+	}
+	return s
+}
+
+func TestListsBrokenShown(t *testing.T) {
+	dir := t.TempDir()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"groups":[{"name":"L","stations":[{"name":"A","url":"acestream://%040x"}]},{"name":"R","url":"http://127.0.0.1:1/x/gone"}]}`, 1)
+	}))
+	t.Cleanup(srv.Close)
+	ListsAdd(dir, srv.URL+"/w.json", "")
+	var got []struct{ Broken []map[string]any }
+	json.Unmarshal([]byte(Lists(dir)), &got)
+	if len(got) != 1 || len(got[0].Broken) != 1 || got[0].Broken[0]["shown"] != "127.0.0.1:1/…/gone" {
+		t.Fatalf("%s", Lists(dir))
+	}
+}
+
+func TestListsEditErrorCodes(t *testing.T) {
+	dir := t.TempDir()
+	srv := listServer(t)
+	a := must(ListsAdd(dir, srv.URL+"/a", ""))
+	must(ListsAdd(dir, srv.URL+"/b", ""))
+	var id struct{ ID string }
+	json.Unmarshal([]byte(a), &id)
+	for _, c := range []struct{ id, url, code string }{
+		{id.ID, "ftp://x", "bad_url"},
+		{id.ID, srv.URL + "/b", "exists"},
+		{"nope", srv.URL + "/c", "not_found"},
+	} {
+		if _, err := ListsEdit(dir, c.id, c.url, ""); err == nil || err.Error() != c.code {
+			t.Errorf("%s: %v, want %s", c.url, err, c.code)
+		}
+	}
+	if _, err := ListsEdit("", "x", "https://a/l", ""); err == nil {
+		t.Error("no data dir: no error")
+	}
+}
+
+func TestSetListReportOffSendsNothing(t *testing.T) {
+	called := false
+	listReport = func(string, string) { called = true }
+	SetListReport(false)
+	t.Cleanup(func() { listReport = func(string, string) {}; SetListReport(true) })
+	if _, err := ListsAdd(t.TempDir(), listServer(t).URL+"/l.m3u", ""); err != nil {
+		t.Fatal(err)
+	}
+	if called {
+		t.Fatal("reported while off")
 	}
 }

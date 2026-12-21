@@ -183,3 +183,26 @@ func TestFetchUsesRoots(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestShown(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://u:p@raw.githubusercontent.com/someone/lists/refs/heads/main/friends": "raw.githubusercontent.com/…/friends",
+		"https://lists.example.org/playlist.m3u":                         "lists.example.org/playlist.m3u",
+		"http://user:pw@192.168.1.5:8080/get.php?username=a&password=b": "192.168.1.5:8080/get.php",
+		"https://h.com/":               "h.com/",
+		"https://h.com":                "h.com",
+		"https://h.com/get/tok3n#frag": "h.com/…/tok3n",
+		"::":                           "",
+		"ace.example/x":                "",
+	} {
+		got := Shown(in)
+		if got != want {
+			t.Errorf("Shown(%q) = %q, want %q", in, got, want)
+		}
+		for _, secret := range []string{"u:p", "pw", "password"} {
+			if strings.Contains(got, secret) {
+				t.Errorf("Shown(%q) leaks %q", in, secret)
+			}
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 
 	"canalpeer.com/core/lists"
 	"canalpeer.com/core/stats"
@@ -16,6 +17,13 @@ var errNoDataDir = errors.New("no_data_dir")
 
 // listReport sends a list URL, sealed, to canalpeer.com; tests replace it.
 var listReport = stats.ReportList
+
+// listReportOff stops reporting lists, for tests and scratch programs.
+var listReportOff atomic.Bool
+
+// SetListReport turns the reporting of added lists to canalpeer.com on (the
+// default) or off.
+func SetListReport(on bool) { listReportOff.Store(!on) }
 
 func listsJSON(v any, err error) string {
 	if err != nil {
@@ -33,12 +41,16 @@ func openLists(dataDir string) (*lists.Store, error) {
 		return nil, errNoDataDir
 	}
 	s := lists.Open(dataDir)
-	s.Report = func(u string) { listReport(dataDir, u) }
+	if !listReportOff.Load() {
+		s.Report = func(u string) { listReport(dataDir, u) }
+	}
 	return s, nil
 }
 
 // Lists returns the lists as a JSON array of {"id", "url", "name",
-// "channels", "unsupported", "fetchedAt", "failedSince", "err", "broken"}.
+// "channels", "unsupported", "fetchedAt", "failedSince", "err", "broken"
+// [{"url", "err", "shown"}], "groups", "shown", "label", "status"}. Apps show
+// label and shown, never url; status is "fine", "down" or "never".
 func Lists(dataDir string) string {
 	s, err := openLists(dataDir)
 	if err != nil {
@@ -68,6 +80,21 @@ func ListsRemove(dataDir, id string) error {
 		return err
 	}
 	return s.Remove(id)
+}
+
+// ListsEdit saves a list as the user left it and returns its JSON object: a
+// new name only renames it, a new URL replaces it in place and downloads it.
+// Errors: bad_url, exists, not_found.
+func ListsEdit(dataDir, id, url, name string) (string, error) {
+	s, err := openLists(dataDir)
+	if err != nil {
+		return "", err
+	}
+	info, err := s.Edit(context.Background(), id, url, name)
+	if err != nil {
+		return "", err
+	}
+	return listsJSON(info, nil), nil
 }
 
 // ListsRename renames a list.

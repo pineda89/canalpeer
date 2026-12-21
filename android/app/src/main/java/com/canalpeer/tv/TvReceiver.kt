@@ -45,6 +45,9 @@ object TvReceiver {
     private var nsd: NsdManager? = null
     private var registration: NsdManager.RegistrationListener? = null
 
+    /** A list link a phone sent, for the field on screen. Main thread. */
+    var onFill: ((String) -> Unit)? = null
+
     fun start(activity: Activity) {
         if (!advertises(touchDevice(activity.packageManager))) return
         if (!users.up()) return
@@ -53,6 +56,9 @@ object TvReceiver {
             Mobile.listen(object : Receiver {
                 override fun play(id: String) {
                     main.post { if (users.inUse) play(app, id) } // not if the screens went meanwhile
+                }
+                override fun fill(text: String) {
+                    main.post { if (users.inUse) onFill?.invoke(text) }
                 }
                 override fun stop() {
                     main.post { if (users.inUse) leaveCurrentPlayer() }

@@ -58,6 +58,7 @@ type liveResult struct {
 	Channels []lists.Row `json:"channels"`
 	NoData   bool        `json:"noData"`
 	Waiting  int         `json:"waiting"`
+	State    string      `json:"state"`
 }
 
 func runLive(t *testing.T, dir string, d liveDeps) liveResult {
@@ -356,5 +357,37 @@ func TestBackgroundResolverPaced(t *testing.T) {
 	defer mu.Unlock()
 	if len(at) != 3 || at[2].Sub(at[0]) < 100*time.Millisecond || most.Load() != 1 {
 		t.Fatalf("%d resolves over %v, %d at once", len(at), at[len(at)-1].Sub(at[0]), most.Load())
+	}
+}
+
+func TestLiveState(t *testing.T) {
+	var twelve []string
+	for i := 10; i < 22; i++ {
+		twelve = append(twelve, fmt.Sprintf("W%d=%s", i, cid(i)))
+	}
+	down := func(context.Context, string, [][20]byte) ([]int, error) { return nil, errors.New("down") }
+	for _, c := range []struct {
+		name   string
+		list   string
+		peers  map[byte]int
+		scrape func(context.Context, string, [][20]byte) ([]int, error)
+		want   string
+	}{
+		{"rows", m3u("A=" + cid(1)), map[byte]int{1: 3}, nil, "rows"},
+		{"noData", m3u("A=" + cid(1)), nil, down, "noData"},
+		{"waiting", m3u(twelve...), nil, nil, "waiting"},
+		{"nobody", m3u("A=" + cid(1)), map[byte]int{1: 0}, nil, "nobody"},
+	} {
+		d := fakeLive(map[string]ace.Descriptor{cid(1): desc(1, "udp://t/announce")}, c.peers)
+		if c.scrape != nil {
+			d.scrape = c.scrape
+		}
+		r := runLive(t, listsDir(t, c.list), d)
+		if r.State != c.want {
+			t.Errorf("%s: %+v", c.name, r)
+		}
+		if c.name == "waiting" && r.Waiting != 12 {
+			t.Errorf("waiting %d", r.Waiting)
+		}
 	}
 }

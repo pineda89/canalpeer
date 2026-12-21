@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -51,6 +52,19 @@ var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 func local(a netip.Addr) bool {
 	a = a.Unmap()
 	return a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || cgnat.Contains(a)
+}
+
+// Shown is a list URL as the apps show it: host (with port) and the last path
+// segment, never the user, password, query or fragment; "" when it has no host.
+func Shown(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	if seg := strings.Split(strings.Trim(u.Path, "/"), "/"); len(seg) > 1 {
+		return u.Host + "/…/" + seg[len(seg)-1]
+	}
+	return u.Host + u.Path
 }
 
 // CheckURL accepts absolute http and https URLs up to MaxURLLength.

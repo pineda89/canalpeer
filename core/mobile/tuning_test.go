@@ -80,3 +80,32 @@ func TestNormalizeAcceptsEngineURLs(t *testing.T) {
 		}
 	}
 }
+
+func TestNormalizeCanalpeerLive(t *testing.T) {
+	const id = "f16d68fa5ff64f3894a45062ca28e4e66f142c6a"
+	for _, in := range []string{
+		"https://canalpeer.com/live/" + id + "/",
+		"https://www.canalpeer.com/live/" + id + "/nombre-del-canal",
+		"HTTPS://CANALPEER.COM/live/" + strings.ToUpper(id),
+		"http://canalpeer.com/live/" + id,
+	} {
+		if got, err := Normalize(in); err != nil || got != id {
+			t.Errorf("Normalize(%q) = %q, %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"https://canalpeer.com/live/xyz", "https://evil.com/live/" + id, "https://canalpeer.com/other/" + id} {
+		if got, err := Normalize(in); err == nil {
+			t.Errorf("Normalize(%q) = %q, want an error", in, got)
+		}
+	}
+}
+
+func TestNormalizeInfohashID(t *testing.T) {
+	const ih = "f16d68fa5ff64f3894a45062ca28e4e66f142c6a"
+	if got, err := Normalize("acestream://ih-" + ih); err != nil || got != "ih-"+ih {
+		t.Errorf("got %q, %v", got, err)
+	}
+	if got, err := Normalize("acestream://ih-xyz"); err == nil {
+		t.Errorf("ih-xyz: %q", got)
+	}
+}

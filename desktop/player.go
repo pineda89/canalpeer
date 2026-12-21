@@ -13,24 +13,26 @@ import (
 
 // The same copy as the Android app's strings.xml: change both together.
 const (
-	txtIdle         = "Open an acestream:// link from your browser,\nor press Ctrl+V / ⌘V to paste one."
+	txtIdle         = "Open an acestream:// link or paste one (Ctrl+V / ⌘V)"
 	txtResolving    = "Finding the channel…"
 	txtSearching    = "Looking for peers… (%d connected)"
 	txtLoading      = "Loading…"
 	txtReconnecting = "Reconnecting… (%d connected)"
-	txtPaused       = "Paused · press Space to resume"
-	txtNotFound     = "This channel does not exist or is no longer broadcasting."
-	txtNoNetwork    = "No internet connection."
-	txtNoPeers      = "Nobody is broadcasting this channel right now."
-	txtNoSpace      = "Not enough free disk space to play this movie."
-	txtBadLink      = "This link is not valid."
-	txtPressBack    = "Press Esc to go back, or open another link."
+	txtStalled      = "Broadcast stopped"
+	txtPaused       = "Paused"
+	txtNotFound     = "Channel unavailable"
+	txtNoNetwork    = "No internet connection"
+	txtNoPeers      = "Not broadcasting"
+	txtNoSpace      = "Not enough free space"
+	txtBadLink      = "Invalid link"
 	txtInfo         = "%d connected · %d cuts · %d s buffered · v%s"
 	txtLive         = "Live"
 	txtBehind       = "−%d s"
-	txtVpnFailed    = "WARP could not connect. Try Automatic or Off in Settings."
+	txtVpnFailed    = "WARP not connecting"
 	txtViaWarp      = " · via WARP"
 	txtUpload       = " · ↑ %.1f Mbps"
+	txtZap          = "%d/%d · %s"
+	txtUnnamed      = "Unnamed · %s"
 )
 
 const (
@@ -84,6 +86,10 @@ type player struct {
 	cuts           *cutTracker
 	lastReopen     int64
 	failed         string // text of a failure shown instead of the stream
+	textUntil      int64  // the status overlay waits until then: a zap's name stays readable
+
+	zap  *zapContext         // where the channel was chosen in the guide; nil without a launcher
+	keys func(k string) bool // the mini's (stage.key): true when it took the key
 
 	vpn         string            // the WARP mode chosen: "auto", "on" or "off"
 	setVpn      func(mode string) // hands a new mode to the core
@@ -198,6 +204,7 @@ func (p *player) switchTo(link string) {
 	// A track picked at runtime outlives loadfile, which keeps it across the
 	// reloads of one channel; the next channel starts on its own default.
 	p.m.command("set", "aid", "auto")
+	p.m.command("set", "sid", "no") // subtitles start off on every channel
 	if p.s != nil {
 		p.s.Stop()
 		p.s = nil
@@ -215,7 +222,7 @@ func (p *player) switchTo(link string) {
 }
 
 func (p *player) fail(text string) {
-	p.failed = text + "\n\n" + txtPressBack
+	p.failed = text
 	p.m.showText(p.failed, 1500)
 }
 
@@ -268,6 +275,9 @@ func (p *player) render() {
 	if p.buffering {
 		bufferingMs = p.now() - p.bufferingSince
 	}
+	if p.now() < p.textUntil {
+		return
+	}
 	var text string
 	switch overlayFor(st.Phase, p.paused, p.buffering, p.everReady, bufferingMs) {
 	case OverlayFailed:
@@ -283,7 +293,6 @@ func (p *player) render() {
 		default:
 			text = txtNoNetwork
 		}
-		text += "\n\n" + txtPressBack
 	case OverlayResolving:
 		text = txtResolving
 	case OverlaySearching:
@@ -292,6 +301,8 @@ func (p *player) render() {
 		text = txtPaused
 	case OverlayLoading:
 		text = txtLoading
+	case OverlayStalled:
+		text = txtStalled
 	case OverlayReconnecting:
 		text = fmt.Sprintf(txtReconnecting, st.Peers) + via(st)
 	default:
@@ -355,18 +366,23 @@ func (p *player) handle(e mpvEvent) {
 }
 
 func (p *player) key(k string) {
+	if p.keys != nil && p.keys(k) {
+		return
+	}
 	switch k {
 	case "back", "forward", "back60", "forward60":
+		vod := p.st != nil && p.st.Vod
+		if !vod && (k == "back60" || k == "forward60") {
+			p.zapStep(k) // live keeps its ±5 s; Up/Down change channel
+			return
+		}
 		if p.s == nil || !p.loaded {
 			return
 		}
-		if p.st != nil && p.st.Vod {
+		if vod {
 			// A movie is a file: mpv seeks in it with HTTP ranges.
 			p.m.command("seek", movieSeeks[k], "relative+exact") // keyframes alone make ±5 s land 10-15 s off
 			return
-		}
-		if k == "back60" || k == "forward60" {
-			return // live keeps its ±5 s
 		}
 		delta := int64(seekStepMs)
 		if k == "back" {
@@ -378,6 +394,14 @@ func (p *player) key(k string) {
 			p.m.showText(txtLive, 1500)
 		} else {
 			p.m.showText(fmt.Sprintf(txtBehind, behind/1000), 1500)
+		}
+	case "tracks":
+		// mpv keeps only the playing tracks' packets, so on live a new track has nothing
+		// until playback reaches what was read after the change (up to a minute):
+		// reload where the picture is, as ±5 s does. A movie is a file: mpv refills it.
+		if p.s != nil && p.loaded && p.st != nil && !p.st.Vod {
+			p.cuts.onSeek()
+			p.reopen(0)
 		}
 	case "pause":
 		p.m.command("cycle", "pause")
@@ -394,6 +418,10 @@ func (p *player) key(k string) {
 		}
 	case "stop":
 		p.m.command("quit", mpvBackCode)
+	case "guide": // back to the launcher, which reopens on the channel playing
+		if p.zap != nil && !(p.st != nil && p.st.Vod) {
+			p.m.command("quit", mpvBackCode)
+		}
 	case "info":
 		if p.s == nil {
 			return
@@ -421,6 +449,29 @@ func (p *player) key(k string) {
 			p.changeVpn(mode)
 		}
 	}
+}
+
+// zapStep moves through the guide context as the TV remote does: Up
+// (forward60) is the previous row, Down the next.
+func (p *player) zapStep(k string) {
+	if p.zap == nil {
+		return
+	}
+	delta := 1
+	if k == "forward60" {
+		delta = -1
+	}
+	row, pos, total, ok := p.zap.step(p.id, delta)
+	if !ok {
+		return
+	}
+	p.switchTo(row.ID)
+	name := row.Name
+	if name == "" {
+		name = fmt.Sprintf(txtUnnamed, shortID(row.ID))
+	}
+	p.m.showText(fmt.Sprintf(txtZap, pos, total, name), 1500)
+	p.textUntil = p.now() + 1500
 }
 
 // via names the route when it is WARP; direct goes unsaid.

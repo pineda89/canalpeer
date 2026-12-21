@@ -12,6 +12,11 @@ class OverlayTest {
         assertEquals(Overlay.RECONNECTING, overlayFor("reconnecting", paused = false, buffering = true, everReady = true, bufferingMs = 100))
     }
 
+    @Test fun stoppedBroadcastIsAnnouncedOnlyOnceThePictureStops() {
+        assertEquals(Overlay.NONE, overlayFor("stalled", paused = false, buffering = false, everReady = true, bufferingMs = 0))
+        assertEquals(Overlay.STALLED, overlayFor("stalled", paused = false, buffering = true, everReady = true, bufferingMs = 100))
+    }
+
     @Test fun subSecondHiccupIsNotAnnounced() {
         assertEquals(Overlay.NONE, overlayFor("playing", paused = false, buffering = true, everReady = true, bufferingMs = 500))
         assertEquals(Overlay.RECONNECTING, overlayFor("playing", paused = false, buffering = true, everReady = true, bufferingMs = 2500))

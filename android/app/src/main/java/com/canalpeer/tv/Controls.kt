@@ -23,15 +23,44 @@ class Controls(private val now: () -> Long) {
     }
 }
 
-enum class Back { HIDE_CONTROLS, CALLER, LAUNCHER }
+enum class Back { HIDE_CONTROLS, CALLER, LAUNCHER, GUIDE, STOP }
 
 /**
- * Back closes the controls first, then returns to whatever opened the link: viewers
- * pick channels in another app. Only a waiting update sends them to the launcher,
- * where it is offered. Stop always goes to the launcher.
+ * Back closes the controls first. A playing channel goes full screen → guide with it in
+ * the mini → stopped, back on the entry guide (whose Back leaves the app). Nothing playing
+ * (a bad link): back to whatever opened it, or to the launcher when an update waits there.
  */
-fun backAction(controlsShown: Boolean, updateWaiting: Boolean) = when {
+fun backAction(controlsShown: Boolean, updateWaiting: Boolean, guideShown: Boolean = false, playing: Boolean = false) = when {
     controlsShown -> Back.HIDE_CONTROLS
-    updateWaiting -> Back.LAUNCHER
+    playing && guideShown -> Back.STOP
+    playing -> Back.GUIDE
+    updateWaiting || guideShown -> Back.LAUNCHER
     else -> Back.CALLER
+}
+
+enum class UpDown { SEEK, ZAP, NONE }
+
+/** Full screen on a TV: a movie seeks, a live channel picked from a list zaps through it. */
+fun upDownAction(vod: Boolean, inContext: Boolean) = when {
+    vod -> UpDown.SEEK
+    inContext -> UpDown.ZAP
+    else -> UpDown.NONE
+}
+
+enum class Ok { CONTROLS, GUIDE }
+
+/** A movie keeps its seek controls on OK; a live channel opens the guide. */
+fun okAction(vod: Boolean) = if (vod) Ok.CONTROLS else Ok.GUIDE
+
+enum class Control { PLAY_PAUSE, AUDIO, SUBTITLES, INFO, STOP, SETTINGS }
+
+/** The over-video controls and the row under the guide's mini video press the same handlers. */
+fun controlFor(viewId: Int): Control? = when (viewId) {
+    R.id.playPause, R.id.guide_play_pause -> Control.PLAY_PAUSE
+    R.id.audioButton, R.id.guide_audio -> Control.AUDIO
+    R.id.subtitlesButton, R.id.guide_subtitles -> Control.SUBTITLES
+    R.id.infoButton, R.id.guide_info_button -> Control.INFO
+    R.id.stop, R.id.guide_stop -> Control.STOP
+    R.id.settingsButton, R.id.guide_settings -> Control.SETTINGS
+    else -> null
 }

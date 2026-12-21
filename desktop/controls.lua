@@ -16,18 +16,20 @@ local visible, paused, hide_timer = false, false, nil
 local buttons = {} -- {x1, y1, x2, y2, action}, rebuilt on every draw
 local bar = nil -- {x1, y1, x2, y2} of the progress bar, movies only
 local vbar = nil -- {x1, y1, x2, y2} of the volume bar
-local audio_menu = false -- the list of audio tracks is open
-local rows = {} -- {x1, y1, x2, y2, track id} of the list's rows
+local menu = nil -- the open list of tracks: "audio" or "sub"
+local rows = {} -- {x1, y1, x2, y2, property, value} of the list's rows
 local last_click = 0
 -- The settings panel: the app tells the mode (script-message canalpeer-vpn).
 local settings_open = false
 local vpn_mode, vpn_inuse = "auto", false
+-- In the guide's mini (script-message canalpeer-mini) there are no controls: a click goes full screen.
+local mini = false
 local panel_x = nil -- left edge of the open panel
 local vpn_rows = {} -- {x1, y1, x2, y2, mode} of its options
 local VPN_MODES = {
-    {"auto", "Automatic", "Direct; through WARP if nothing connects."},
-    {"on", "On", "All the app goes through WARP."},
-    {"off", "Off", "Never through WARP."},
+    {"auto", "Automatic", "Direct; WARP if it fails"},
+    {"on", "On", "Everything through WARP"},
+    {"off", "Off", "Never through WARP"},
 }
 
 local function send(action) mp.commandv("script-message", "canalpeer", action) end
@@ -63,6 +65,11 @@ local function shape(ass, kind, cx, cy, r)
     elseif kind == "audio" then -- a speech bubble
         ass:round_rect_cw(cx - r * 0.75, cy - r * 0.6, cx + r * 0.75, cy + r * 0.35, r * 0.2)
         ass:move_to(cx - r * 0.45, cy + r * 0.3); ass:line_to(cx - r * 0.45, cy + r * 0.8); ass:line_to(cx - r * 0.05, cy + r * 0.3)
+    elseif kind == "sub" then -- a screen with two lines of text, drawn as holes
+        ass:round_rect_cw(cx - r * 0.8, cy - r * 0.6, cx + r * 0.8, cy + r * 0.6, r * 0.2)
+        ass:rect_ccw(cx - r * 0.55, cy + r * 0.05, cx + r * 0.1, cy + r * 0.2)
+        ass:rect_ccw(cx + r * 0.25, cy + r * 0.05, cx + r * 0.55, cy + r * 0.2)
+        ass:rect_ccw(cx - r * 0.55, cy + r * 0.3, cx + r * 0.55, cy + r * 0.45)
     elseif kind == "gear" then -- eight teeth round a hole
         local n, ro, ri = 8, r * 0.8, r * 0.58
         for i = 0, n * 4 - 1 do
@@ -123,7 +130,7 @@ local function panel(ass, w, h, s, top)
     end
     y = y + 44 * s
     line(ass, help, x, y, 19 * s, INK, false)
-    if vpn_inuse then line(ass, "In use now: through WARP", x, y + 30 * s, 19 * s, ACCENT, false) end
+    if vpn_inuse then line(ass, "Now through WARP", x, y + 30 * s, 19 * s, ACCENT, false) end
 end
 
 local LANGS = {
@@ -133,10 +140,16 @@ local LANGS = {
     glg = "Galician", gl = "Galician", rus = "Russian", ru = "Russian", ara = "Arabic", ar = "Arabic",
 }
 
-local function audio_tracks()
+-- The official mac/win mpv we bundle has no teletext decoder (no libzvbi): its tracks would show
+-- nothing. mpv lists no subtitle decoders (decoder-list is video and audio only), so go by platform.
+-- shortcut: a Linux mpv without libzvbi lists a silent teletext track; probe the decoder if users hit it.
+local teletext = mp.get_property("platform") == "linux"
+local function can_decode(t) return t.codec ~= "dvb_teletext" or teletext end
+
+local function tracks(kind)
     local list = {}
     for _, t in ipairs(mp.get_property_native("track-list") or {}) do
-        if t.type == "audio" then list[#list + 1] = t end
+        if t.type == kind and (kind ~= "sub" or can_decode(t)) then list[#list + 1] = t end
     end
     return list
 end
@@ -149,6 +162,8 @@ local function track_name(t, n)
     if t.title and t.title ~= "" then parts[#parts + 1] = t.title end
     local ch = t["demux-channel-count"]
     if ch == 6 then parts[#parts + 1] = "5.1" elseif ch == 8 then parts[#parts + 1] = "7.1" elseif ch == 1 then parts[#parts + 1] = "Mono" end
+    if t.codec == "dvb_teletext" then parts[#parts + 1] = "Teletext" end
+    if t["hearing-impaired"] then parts[#parts + 1] = "SDH" end
     return table.concat(parts, " · ")
 end
 
@@ -185,9 +200,9 @@ end
 
 local function draw()
     local w, h = mp.get_osd_size()
-    if not visible or not w or w == 0 then
+    if not visible or mini or not w or w == 0 then
         overlay:remove()
-        buttons, bar, vbar, rows, audio_menu, vpn_rows, panel_x = {}, nil, nil, {}, false, {}, nil
+        buttons, bar, vbar, rows, menu, vpn_rows, panel_x = {}, nil, nil, {}, nil, {}, nil
         return
     end
     local s = math.max(0.6, math.min(h / 720, 2))
@@ -220,22 +235,42 @@ local function draw()
     vbar = {vx1, top - 16 * s, vx2, top + 16 * s}
     button("info", "info", w - 110 * s, top, r)
     button("gear", "settings", w - 172 * s, top, r)
-    local tracks = audio_tracks()
     rows = {}
-    if #tracks > 1 then
-        button("audio", "audiomenu", w - 234 * s, top, r)
-        if audio_menu then
-            local y, size = top + 56 * s, 24 * s
-            for n, t in ipairs(tracks) do
-                local text = (t.selected and "● " or "    ") .. track_name(t, n)
-                ass:new_event()
-                ass:append(string.format("{\\an6\\pos(%d,%d)\\fs%d\\b1%s\\1c&H%s&}%s", w - 48 * s, y, size, OUTLINE, INK, text))
-                rows[#rows + 1] = {w - 420 * s, y - 18 * s, w - 40 * s, y + 18 * s, t.id}
-                y = y + 40 * s
-            end
+    -- list draws the open menu's rows: {text, selected, property, value}.
+    local function list(items)
+        local y, size = top + 56 * s, 24 * s
+        for _, it in ipairs(items) do
+            ass:new_event()
+            ass:append(string.format("{\\an6\\pos(%d,%d)\\fs%d\\b1%s\\1c&H%s&}%s", w - 48 * s, y, size, OUTLINE, INK, (it[2] and "● " or "    ") .. it[1]))
+            rows[#rows + 1] = {w - 420 * s, y - 18 * s, w - 40 * s, y + 18 * s, it[3], it[4]}
+            y = y + 40 * s
         end
-    else
-        audio_menu = false
+    end
+    local bx = w - 234 * s
+    local audio, subs = tracks("audio"), tracks("sub")
+    if #audio > 1 then
+        button("audio", "audiomenu", bx, top, r)
+        bx = bx - 62 * s
+        if menu == "audio" then
+            local items = {}
+            for n, t in ipairs(audio) do items[#items + 1] = {track_name(t, n), t.selected, "aid", t.id} end
+            list(items)
+        end
+    elseif menu == "audio" then
+        menu = nil
+    end
+    if #subs > 0 then
+        button("sub", "submenu", bx, top, r)
+        if menu == "sub" then
+            local items = {{"Off", true, "sid", "no"}}
+            for n, t in ipairs(subs) do
+                items[#items + 1] = {track_name(t, n), t.selected, "sid", t.id}
+                if t.selected then items[1][2] = false end
+            end
+            list(items)
+        end
+    elseif menu == "sub" then
+        menu = nil
     end
     button("fullscreen", "fullscreen", w - 48 * s, top, r)
     if not settings_open then progress(ass, w, h, s) else bar = nil end
@@ -247,7 +282,7 @@ end
 local function set_settings(open)
     settings_open = open
     if open then
-        audio_menu = false
+        menu = nil
         mp.add_forced_key_binding("ESC", "canalpeer-settings-esc", function()
             set_settings(false)
             draw()
@@ -278,6 +313,10 @@ end
 -- A click on a button acts; elsewhere it shows the controls, and a double click
 -- toggles full screen (kept here, so two quick clicks on +5 are not a double click).
 mp.add_forced_key_binding("MBTN_LEFT", "canalpeer-click", function()
+    if mini then
+        send("full")
+        return
+    end
     local pos = mp.get_property_native("mouse-pos")
     local action = visible and pos and hit(pos.x, pos.y)
     local now = mp.get_time()
@@ -301,8 +340,11 @@ mp.add_forced_key_binding("MBTN_LEFT", "canalpeer-click", function()
     elseif visible and pos and panel_x and pos.x >= panel_x and not action then
         last_click = 0 -- the panel's empty space: no double click to full screen
     elseif row then
-        mp.set_property_number("aid", row[5]) -- kept across reloads; the app resets it per link
-        audio_menu = false
+        local before = mp.get_property(row[5])
+        mp.set_property(row[5], tostring(row[6])) -- kept across reloads; the app resets it per link
+        -- Live, mpv reads a track picked now only from far ahead in its cache: the app reloads at once.
+        if mp.get_property(row[5]) ~= before then send("tracks") end
+        menu = nil
         last_click = 0
     elseif visible and pos and vbar and pos.x >= vbar[1] and pos.x <= vbar[3] and pos.y >= vbar[2] and pos.y <= vbar[4] then
         mp.set_property_number("volume", math.floor((pos.x - vbar[1]) / (vbar[3] - vbar[1]) * 100 + 0.5))
@@ -311,9 +353,10 @@ mp.add_forced_key_binding("MBTN_LEFT", "canalpeer-click", function()
     elseif action == "mute" then -- the player's own, not the app's: nothing to decide
         mp.commandv("cycle", "mute")
         last_click = 0
-    elseif action == "audiomenu" then
-        audio_menu = not audio_menu
-        if audio_menu then set_settings(false) end
+    elseif action == "audiomenu" or action == "submenu" then
+        local kind = action == "audiomenu" and "audio" or "sub"
+        menu = menu ~= kind and kind or nil
+        if menu then set_settings(false) end
         last_click = 0
     elseif visible and pos and bar and pos.x >= bar[1] and pos.x <= bar[3] and pos.y >= bar[2] and pos.y <= bar[4] then
         -- A movie: jump to the clicked moment (live streams draw no bar).
@@ -329,6 +372,12 @@ mp.add_forced_key_binding("MBTN_LEFT", "canalpeer-click", function()
         last_click = now
     end
     show()
+end)
+
+mp.register_script_message("canalpeer-mini", function(on)
+    mini = on == "yes"
+    if mini then set_settings(false) end
+    draw()
 end)
 
 mp.register_script_message("canalpeer-vpn", function(mode, inuse)

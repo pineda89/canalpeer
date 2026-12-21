@@ -659,6 +659,9 @@ func fakeWarp(t *testing.T, dir string, upErr error) (registers *atomic.Int32) {
 		return acct, nil
 	}
 	up = func(context.Context, warp.Account, string) (ace.Dialer, func(), error) { return nil, nil, upErr }
+	oldSettled := settled
+	t.Cleanup(func() { settled = oldSettled })
+	settled = func(ace.Dialer) bool { return true }
 	return registers
 }
 
@@ -879,6 +882,263 @@ func TestNewAccountSeededWithProvenEndpoint(t *testing.T) {
 	}
 	if a, _ := warp.LoadAccount(dir); a.PrivateKey[0] != 1 || a.LastEndpoint != "162.159.193.1:4500" {
 		t.Fatalf("stored account not the new one at its endpoint (LastEndpoint %q)", a.LastEndpoint)
+	}
+}
+
+// raceEndpoints runs upAny over eps with a short stagger; up is the given
+// fake. It returns what upAny returned and how long it took.
+func raceEndpoints(t *testing.T, dir string, eps []string, fake func(ctx context.Context, e string) (ace.Dialer, func(), error)) (ace.Dialer, error, time.Duration) {
+	t.Helper()
+	fakeWarp(t, dir, nil)
+	old := stagger
+	stagger = 50 * time.Millisecond
+	t.Cleanup(func() { stagger = old })
+	up = func(ctx context.Context, _ warp.Account, e string) (ace.Dialer, func(), error) { return fake(ctx, e) }
+	a, _ := warp.LoadAccount(dir)
+	t0 := time.Now()
+	d, _, err := upAny(context.Background(), dir, a, eps)
+	return d, err, time.Since(t0)
+}
+
+// An endpoint that hangs (handshook, then carries nothing for seconds) does
+// not hold the bring-up: the next one starts after stagger and wins, the
+// hung one is cancelled, and the winner is remembered.
+func TestHungEndpointDoesNotHoldBringUp(t *testing.T) {
+	dir := t.TempDir()
+	cancelled := make(chan struct{})
+	win := &net.Dialer{}
+	d, err, took := raceEndpoints(t, dir, []string{"192.0.2.1:2408", "192.0.2.2:2408"}, func(ctx context.Context, e string) (ace.Dialer, func(), error) {
+		if e == "192.0.2.1:2408" {
+			<-ctx.Done()
+			close(cancelled)
+			return nil, nil, ctx.Err()
+		}
+		return win, func() {}, nil
+	})
+	if err != nil || d != ace.Dialer(win) {
+		t.Fatalf("d %v err %v, want the second endpoint's tunnel", d, err)
+	}
+	if took > time.Second {
+		t.Fatalf("took %v, want about one stagger", took)
+	}
+	select {
+	case <-cancelled:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the hung attempt was never cancelled")
+	}
+	if a, _ := warp.LoadAccount(dir); a.LastEndpoint != "192.0.2.2:2408" {
+		t.Fatalf("LastEndpoint %q, want the winner", a.LastEndpoint)
+	}
+}
+
+// A second tunnel that comes up after the winner is closed at once: two
+// live tunnels with one key steal each other's traffic.
+func TestLateTunnelClosed(t *testing.T) {
+	dir := t.TempDir()
+	var winClosed, lateClosed atomic.Bool
+	release := make(chan struct{})
+	_, err, _ := raceEndpoints(t, dir, []string{"192.0.2.1:2408", "192.0.2.2:2408"}, func(ctx context.Context, e string) (ace.Dialer, func(), error) {
+		if e == "192.0.2.1:2408" {
+			<-release // comes up only after the race was won, ignoring ctx
+			return &net.Dialer{}, func() { lateClosed.Store(true) }, nil
+		}
+		return &net.Dialer{}, func() { winClosed.Store(true) }, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	deadline := time.Now().Add(2 * time.Second)
+	for !lateClosed.Load() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !lateClosed.Load() {
+		t.Fatal("the late tunnel was left up")
+	}
+	if winClosed.Load() {
+		t.Fatal("the winner was closed")
+	}
+}
+
+// The endpoint that last worked runs alone first: when it comes up within
+// stagger no other tunnel is ever started.
+func TestProvenEndpointRunsAlone(t *testing.T) {
+	var tries atomic.Int32
+	_, err, _ := raceEndpoints(t, t.TempDir(), []string{"192.0.2.1:2408", "192.0.2.2:2408", "192.0.2.3:2408"}, func(ctx context.Context, e string) (ace.Dialer, func(), error) {
+		tries.Add(1)
+		return &net.Dialer{}, func() {}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(150 * time.Millisecond) // past stagger: nothing more may start
+	if n := tries.Load(); n != 1 {
+		t.Fatalf("%d attempts, want 1", n)
+	}
+}
+
+// A failure starts the next endpoint at once, without waiting for stagger;
+// when all fail every error is kept for the caller to classify.
+func TestAllFailFastKeepsEveryError(t *testing.T) {
+	eps := []string{"192.0.2.1:2408", "192.0.2.2:2408", "192.0.2.3:2408", "192.0.2.4:2408"}
+	_, err, took := raceEndpoints(t, t.TempDir(), eps, func(ctx context.Context, e string) (ace.Dialer, func(), error) {
+		return nil, nil, fmt.Errorf("%w: check: deadline", warp.ErrNoAnswer)
+	})
+	if err == nil || took > time.Second { // far below one stagger per endpoint would be 150 ms; 1 s spares loaded CI
+		t.Fatalf("err %v after %v, want a fast failure", err, took)
+	}
+	if n := len(endpointErrs(err)); n != len(eps) || !silentAll(err) {
+		t.Fatalf("%d errors (silent %v), want %d, all silent", n, silentAll(err), len(eps))
+	}
+}
+
+// overlapRace runs two endpoints that both hang past stagger (so they
+// overlap) and fail as if they had answered; an attempt running alone (no
+// other under way) ends with solo. It returns upAny's error and the attempts.
+func overlapRace(t *testing.T, solo error) (error, int32) {
+	t.Helper()
+	var tries, live atomic.Int32
+	_, err, _ := raceEndpoints(t, t.TempDir(), []string{"192.0.2.1:2408", "192.0.2.2:2408"}, func(ctx context.Context, e string) (ace.Dialer, func(), error) {
+		tries.Add(1)
+		alone := live.Add(1) == 1
+		defer live.Add(-1)
+		if alone && tries.Load() > 2 { // the solo retry
+			if solo == nil {
+				return &net.Dialer{}, func() {}, nil
+			}
+			return nil, nil, solo
+		}
+		time.Sleep(150 * time.Millisecond) // the other starts meanwhile
+		return nil, nil, errors.New("warp trace: context deadline exceeded")
+	})
+	return err, tries.Load()
+}
+
+// Two tunnels with one key steal each other's replies, so an answered
+// failure of overlapping attempts proves nothing: one endpoint is tried
+// again alone, and its tunnel is used when it comes up.
+func TestOverlappedFailuresRetriedAlone(t *testing.T) {
+	err, tries := overlapRace(t, nil)
+	if err != nil || tries != 3 {
+		t.Fatalf("err %v after %d attempts, want the solo retry (3rd) to win", err, tries)
+	}
+}
+
+// When the solo retry also answers without traffic, the account is to
+// blame: the error says answered, as the sequential code did.
+func TestSoloAnswerIsConclusive(t *testing.T) {
+	err, _ := overlapRace(t, errors.New("warp trace: not over WARP"))
+	if err == nil || !answered(err) || silentAll(err) {
+		t.Fatalf("err %v: answered %v silent %v, want answered", err, answered(err), silentAll(err))
+	}
+}
+
+// When the solo retry hears nothing, the overlapped answers do not count:
+// the error is silent, so no new account is saved over the stored one.
+func TestSoloSilenceOverridesOverlappedAnswers(t *testing.T) {
+	err, _ := overlapRace(t, fmt.Errorf("%w: check: deadline", warp.ErrNoAnswer))
+	if err == nil || answered(err) || !silentAll(err) {
+		t.Fatalf("err %v: answered %v silent %v, want silent", err, answered(err), silentAll(err))
+	}
+}
+
+// overlappedWin races two endpoints: the first comes up only after the
+// second started beside it (they overlapped); the second hangs until
+// cancelled and takes a moment to close. The check of an overlapped winner
+// answers ok, and fails the test if it runs while the loser is still up.
+// It returns upAny's tunnel and error, the first tunnel, whether that was
+// closed, the attempts and the checks made.
+func overlappedWin(t *testing.T, ok bool) (got, first ace.Dialer, err error, firstClosed bool, tries, checks int32) {
+	t.Helper()
+	dir := t.TempDir()
+	fakeWarp(t, dir, nil)
+	old := stagger
+	stagger = 50 * time.Millisecond
+	t.Cleanup(func() { stagger = old })
+	var n, c atomic.Int32
+	var loserGone, closed1 atomic.Bool
+	first = &net.Dialer{}
+	settled = func(ace.Dialer) bool {
+		c.Add(1)
+		if !loserGone.Load() {
+			t.Error("winner checked while a loser was still up")
+		}
+		return ok
+	}
+	up = func(ctx context.Context, _ warp.Account, e string) (ace.Dialer, func(), error) {
+		k := n.Add(1)
+		if e == "192.0.2.2:2408" {
+			<-ctx.Done()
+			time.Sleep(20 * time.Millisecond)
+			loserGone.Store(true)
+			return nil, nil, ctx.Err()
+		}
+		if k == 1 {
+			time.Sleep(120 * time.Millisecond) // past stagger: the second runs beside it
+			return first, func() { closed1.Store(true) }, nil
+		}
+		return &net.Dialer{}, func() {}, nil // the solo retry
+	}
+	a, _ := warp.LoadAccount(dir)
+	got, _, err = upAny(context.Background(), dir, a, []string{"192.0.2.1:2408", "192.0.2.2:2408"})
+	return got, first, err, closed1.Load(), n.Load(), c.Load()
+}
+
+// A winner that overlapped another attempt is checked once the losers are
+// gone, and kept when it carries traffic.
+func TestOverlappedWinnerKeptWhenItCarries(t *testing.T) {
+	got, first, err, closed, tries, checks := overlappedWin(t, true)
+	if err != nil || got != first || closed || tries != 2 || checks != 1 {
+		t.Fatalf("kept %v err %v closed %v tries %d checks %d, want the first kept after 1 check", got == first, err, closed, tries, checks)
+	}
+}
+
+// An overlapped winner that carries nothing (the other's handshake took its
+// session) is closed and its endpoint tried again alone, unchecked.
+func TestOverlappedWinnerDeadRetriedAlone(t *testing.T) {
+	got, first, err, closed, tries, checks := overlappedWin(t, false)
+	if err != nil || got == nil || got == first || !closed || tries != 3 || checks != 1 {
+		t.Fatalf("got %v first %v err %v closed %v tries %d checks %d, want it closed and a solo retry", got != nil, got == first, err, closed, tries, checks)
+	}
+}
+
+// No endpoint at all is a failure, never a nil tunnel taken for success.
+func TestNoEndpointsIsAnError(t *testing.T) {
+	d, err, _ := raceEndpoints(t, t.TempDir(), nil, func(context.Context, string) (ace.Dialer, func(), error) {
+		t.Fatal("up called")
+		return nil, nil, nil
+	})
+	if err == nil || d != nil {
+		t.Fatalf("d %v err %v, want an error", d, err)
+	}
+}
+
+// Stopping the bring-up returns at once, and a tunnel that still comes up
+// afterwards is closed.
+func TestCancelledRaceReturnsAndCloses(t *testing.T) {
+	dir := t.TempDir()
+	fakeWarp(t, dir, nil)
+	var closed atomic.Bool
+	release := make(chan struct{})
+	up = func(ctx context.Context, _ warp.Account, e string) (ace.Dialer, func(), error) {
+		<-release
+		return &net.Dialer{}, func() { closed.Store(true) }, nil
+	}
+	a, _ := warp.LoadAccount(dir)
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	t0 := time.Now()
+	_, _, err := upAny(ctx, dir, a, []string{"192.0.2.1:2408"})
+	if err == nil || !errors.Is(err, context.Canceled) || time.Since(t0) > time.Second {
+		t.Fatalf("err %v after %v, want context.Canceled at once", err, time.Since(t0))
+	}
+	close(release)
+	deadline := time.Now().Add(2 * time.Second)
+	for !closed.Load() && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !closed.Load() {
+		t.Fatal("a tunnel that came up after the stop was left up")
 	}
 }
 

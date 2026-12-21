@@ -7,6 +7,7 @@ import (
 	"crypto/sha1"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -74,6 +75,30 @@ type Descriptor struct {
 	// instead of a live channel's transport blob. Only Name and Trackers are
 	// filled alongside it.
 	Torrent []byte `json:",omitempty"`
+}
+
+// UnmarshalJSON splits packed trackers in descriptors kept before they were.
+func (d *Descriptor) UnmarshalJSON(b []byte) error {
+	type plain Descriptor
+	if err := json.Unmarshal(b, (*plain)(d)); err != nil {
+		return err
+	}
+	d.Trackers = splitTrackers(d.Trackers)
+	return nil
+}
+
+// splitTrackers reads every URL of entries: AceStream packs several into one,
+// separated by spaces. Duplicates and empty pieces go.
+func splitTrackers(entries []string) []string {
+	var out []string
+	for _, e := range entries {
+		for _, t := range strings.Fields(e) {
+			if !slices.Contains(out, t) {
+				out = append(out, t)
+			}
+		}
+	}
+	return out
 }
 
 // ErrNotFound means the resolver does not know the content id.
@@ -171,6 +196,7 @@ func ParseDescriptor(plain []byte) (Descriptor, error) {
 			}
 		}
 	}
+	desc.Trackers = splitTrackers(desc.Trackers)
 	if err := desc.Check(); err != nil {
 		return Descriptor{}, err
 	}
@@ -299,7 +325,7 @@ func parseTorrent(raw []byte) (Descriptor, error) {
 		desc.Name = string(name)
 	}
 	add := func(t any) {
-		if s, ok := t.([]byte); ok && !slices.Contains(desc.Trackers, string(s)) {
+		if s, ok := t.([]byte); ok {
 			desc.Trackers = append(desc.Trackers, string(s))
 		}
 	}
@@ -313,5 +339,6 @@ func parseTorrent(raw []byte) (Descriptor, error) {
 			}
 		}
 	}
+	desc.Trackers = splitTrackers(desc.Trackers)
 	return desc, nil
 }

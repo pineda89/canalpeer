@@ -44,6 +44,11 @@ class EngineService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        Mobile.setUpload(uploadLevel) // the engine can run with no activity open
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_TURN_OFF) { // from the notification: the setting follows
             engineOn = false

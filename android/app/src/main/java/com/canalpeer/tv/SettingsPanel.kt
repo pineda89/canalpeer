@@ -8,21 +8,41 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import java.text.NumberFormat
+import java.util.Locale
+import mobile.Mobile
 
-/** One setting: a title, its options, a help line for the chosen one. All indexes point into [options]. */
+/**
+ * One setting: a title, its options, a help line for the chosen one. All indexes point into [options].
+ * A row with a [label] is a stepped slider instead: one step per option, the label its only text.
+ */
 data class SettingRow(
     val title: Int,
     val options: List<Int>,
     val help: (Int) -> Int,
     val get: () -> Int,
     val set: (Int) -> Unit,
+    val label: ((Int) -> String)? = null,
 )
 
 val vpnModes = listOf("auto", "on", "off")
 
 fun vpnModeIndex(mode: String): Int = vpnModes.indexOf(mode).coerceAtLeast(0)
+
+val uploadLevels = listOf("off", "0.5", "1", "3", "5", "unlimited")
+
+/** An unknown level (an older or newer app wrote it) is the unlimited end, as the core reads it. */
+fun uploadLevelIndex(level: String): Int = uploadLevels.indexOf(level).let { if (it < 0) uploadLevels.lastIndex else it }
+
+/** A level as the slider shows it, the number written the [locale]'s way ("0,5" in Spanish). */
+fun uploadLabel(level: String, none: String, unlimited: String, mbps: String, locale: Locale): String = when (level) {
+    "off" -> none
+    "unlimited" -> unlimited
+    else -> String.format(locale, mbps, NumberFormat.getInstance(locale).format(level.toDouble()))
+}
 
 /** Applies option [i] only if it differs from the current one, so an edge press doesn't re-fire the side effects. */
 fun SettingRow.choose(i: Int): Boolean = (i != get()).also { if (it) set(i) }
@@ -36,6 +56,13 @@ fun Activity.settingRows(onVpn: (String) -> Unit, onDecoding: (Boolean) -> Unit)
         { listOf(R.string.vpn_auto_help, R.string.vpn_on_help, R.string.vpn_off_help)[it] },
         { vpnModeIndex(vpnMode) },
         { vpnMode = vpnModes[it]; onVpn(vpnMode) },
+    ),
+    SettingRow(
+        R.string.upload, uploadLevels.map { 0 }, { 0 }, // a slider: no option names, no help line
+        { uploadLevelIndex(uploadLevel) },
+        { uploadLevel = uploadLevels[it]; Mobile.setUpload(uploadLevel) },
+        label = { uploadLabel(uploadLevels[it], getString(R.string.upload_none), getString(R.string.upload_unlimited),
+            getString(R.string.upload_mbps), resources.configuration.locales[0]) },
     ),
     SettingRow(
         R.string.decoding, listOf(R.string.decoding_auto, R.string.decoding_software),
@@ -65,7 +92,7 @@ class SettingsPanel(
     private val panel: View = LayoutInflater.from(activity).inflate(R.layout.settings_panel, root, false)
     private val column: LinearLayout = panel.findViewById(R.id.settings_rows)
     private var shown = emptyList<SettingRow>()
-    private var options = emptyList<List<Button>>() // per row
+    private var options = emptyList<List<View>>() // per row: its buttons, or its one slider
     private var returnFocus: View? = null
 
     val isOpen get() = panel.visibility == View.VISIBLE
@@ -88,7 +115,7 @@ class SettingsPanel(
         build()
         panel.translationX = panel.layoutParams.width.toFloat()
         panel.animate().translationX(0f).setDuration(150).start()
-        options.firstOrNull()?.getOrNull(shown[0].get())?.requestFocus()
+        if (shown.isNotEmpty()) target(0).requestFocus()
     }
 
     fun close() {
@@ -102,9 +129,15 @@ class SettingsPanel(
         if (!isOpen) return
         shown.forEachIndexed { r, row ->
             val sel = row.get()
-            options[r].forEachIndexed { i, b -> b.setTextColor(ContextCompat.getColor(activity, if (i == sel) R.color.accent else R.color.text)) }
+            val label = row.label
             panel.findViewWithTag<View>("row$r").apply {
-                findViewById<TextView>(R.id.setting_help).setText(row.help(sel))
+                if (label == null) {
+                    options[r].forEachIndexed { i, b -> (b as Button).setTextColor(ContextCompat.getColor(activity, if (i == sel) R.color.accent else R.color.text)) }
+                    findViewById<TextView>(R.id.setting_help).setText(row.help(sel))
+                } else {
+                    (options[r][0] as SeekBar).progress = sel
+                    findViewById<TextView>(R.id.setting_help).text = label(sel)
+                }
                 findViewById<TextView>(R.id.setting_extra).apply {
                     val line = if (r == 0) extra() else null
                     text = line
@@ -122,7 +155,7 @@ class SettingsPanel(
             KeyEvent.KEYCODE_BACK -> close()
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 val to = nextIndex(r, shown.size, if (keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1)
-                options[to][shown[to].get()].requestFocus()
+                target(to).requestFocus()
             }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 val row = shown[r]
@@ -136,8 +169,11 @@ class SettingsPanel(
     private fun choose(r: Int, i: Int) {
         shown[r].choose(i)
         refresh()
-        options[r][i].requestFocus()
+        target(r, i).requestFocus()
     }
+
+    /** The view that takes the focus for option [i] of row [r]: its button, or the row's slider. */
+    private fun target(r: Int, i: Int = shown[r].get()): View = options[r].getOrElse(i) { options[r][0] }
 
     private fun build() {
         while (column.childCount > 1) column.removeViewAt(1) // keep the title
@@ -149,6 +185,7 @@ class SettingsPanel(
             view.findViewById<TextView>(R.id.setting_title).setText(row.title)
             column.addView(view)
             val bar = view.findViewById<LinearLayout>(R.id.setting_options)
+            row.label?.let { label -> return@mapIndexed listOf(slider(r, row, label, view, bar)) }
             row.options.mapIndexed { i, label ->
                 Button(activity).apply {
                     setText(label)
@@ -166,4 +203,26 @@ class SettingsPanel(
         }
         refresh()
     }
+
+    /** A stepped slider: the remote's Left/Right reach it through [onKey]; a drag shows the value, the release sets it. */
+    private fun slider(r: Int, row: SettingRow, label: (Int) -> String, view: View, bar: LinearLayout): SeekBar =
+        SeekBar(activity).apply {
+            max = row.options.size - 1
+            isFocusable = true
+            background = ContextCompat.getDrawable(activity, R.drawable.bar_focus)
+            progressBackgroundTintList = ContextCompat.getColorStateList(activity, R.color.ink)
+            progressTintList = ContextCompat.getColorStateList(activity, R.color.accent)
+            thumbTintList = ContextCompat.getColorStateList(activity, R.color.ink)
+            contentDescription = activity.getString(row.title)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    view.findViewById<TextView>(R.id.setting_help).text = label(value)
+                    if (!bar.isPressed) choose(r, value) // keys, D-pad, TalkBack: no touch release will follow
+                }
+                override fun onStartTrackingTouch(bar: SeekBar) {}
+                override fun onStopTrackingTouch(bar: SeekBar) = choose(r, bar.progress)
+            })
+            bar.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (48 * activity.resources.displayMetrics.density).toInt()))
+        }
 }

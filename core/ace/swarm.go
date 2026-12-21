@@ -178,13 +178,11 @@ func (s *Swarm) Run(ctx context.Context) error {
 				cfg.OnHandshake = func() {
 					counted.Store(true)
 					s.connected.Add(1)
+					s.handshook.Add(1)
 				}
 				st, err := RunPeer(ctx, s.cfg.Dialer, p, cfg, s.coord)
 				if counted.Load() {
 					s.connected.Add(-1)
-				}
-				if st.Handshook {
-					s.handshook.Add(1)
 				}
 				if st.Engaged {
 					s.engaged.Add(1)

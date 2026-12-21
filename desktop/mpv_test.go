@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
@@ -155,7 +156,7 @@ func TestRealMpv(t *testing.T) {
 	conf := filepath.Join(dir, "input.conf")
 	os.WriteFile(conf, inputConf, 0o644)
 	sock := filepath.Join(dir, "s")
-	m, cmd, err := startMpv(t.Context(), bin, mpvArgs(sock, conf, ""), sock)
+	m, _, exited, err := startMpv(t.Context(), bin, mpvArgs(sock, conf, ""), sock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,5 +175,29 @@ func TestRealMpv(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("events did not close after quit")
 	}
-	cmd.Wait()
+	<-exited
+}
+
+func TestDialWaitsForASlowMpv(t *testing.T) {
+	fails := 0
+	m, err := dialUntil(func() (*mpv, error) {
+		if fails < 3 {
+			fails++
+			return nil, errors.New("the system cannot find the file specified")
+		}
+		return &mpv{}, nil
+	}, make(chan struct{}), 5*time.Second)
+	if err != nil || m == nil || fails != 3 {
+		t.Fatalf("m %v err %v after %d failures", m, err, fails)
+	}
+}
+
+func TestDialGivesUpWhenMpvExits(t *testing.T) {
+	exited := make(chan struct{})
+	close(exited)
+	start := time.Now()
+	_, err := dialUntil(func() (*mpv, error) { return nil, errors.New("no pipe") }, exited, time.Minute)
+	if err == nil || time.Since(start) > time.Second {
+		t.Fatalf("err %v after %v", err, time.Since(start))
+	}
 }

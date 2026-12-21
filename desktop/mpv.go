@@ -47,6 +47,17 @@ func mpvArgs(ipcPath, inputConfPath, controlsPath string) []string {
 	return args
 }
 
+// miniArgs float the window over the launcher's mini slot: borderless, above
+// the launcher, never taking the keyboard by itself (macOS: out of the Dock,
+// the launcher is the app; its geometry from the whole screen, the menu bar's too).
+func miniArgs(at rect) []string {
+	args := []string{"--border=no", "--ontop=yes", "--geometry=" + at.geometry(), "--keepaspect-window=no", "--focus-on=never"}
+	if runtime.GOOS == "darwin" {
+		args = append(args, "--macos-app-activation-policy=accessory", "--macos-geometry-calculation=whole")
+	}
+	return args
+}
+
 type mpvEvent struct {
 	Name     string
 	Property string
@@ -80,20 +91,46 @@ func dialMpv(ipcPath string) (*mpv, error) {
 	return m, nil
 }
 
-// startMpv launches mpv and connects to it; the IPC socket appears shortly after start.
-func startMpv(ctx context.Context, bin string, args []string, ipcPath string) (*mpv, *exec.Cmd, error) {
-	cmd := exec.CommandContext(ctx, bin, args...)
+// mpvStartTimeout is how long mpv may take to open its IPC socket: on Windows
+// a first start (Defender scanning the new exe, GPU setup) took over 5 s.
+const mpvStartTimeout = 15 * time.Second
+
+// startMpv launches mpv and connects to it; the IPC socket appears shortly
+// after start. exited closes once mpv has ended (cmd.ProcessState is set):
+// wait on it, not on cmd.Wait.
+func startMpv(ctx context.Context, bin string, args []string, ipcPath string) (m *mpv, cmd *exec.Cmd, exited <-chan struct{}, err error) {
+	cmd = exec.CommandContext(ctx, bin, args...)
 	if err := cmd.Start(); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(100 * time.Millisecond) {
-		m, err := dialMpv(ipcPath)
+	done := make(chan struct{})
+	go func() {
+		cmd.Wait()
+		close(done)
+	}()
+	m, err = dialUntil(func() (*mpv, error) { return dialMpv(ipcPath) }, done, mpvStartTimeout)
+	if err != nil {
+		cmd.Process.Kill()
+		return nil, nil, nil, err
+	}
+	return m, cmd, done, nil
+}
+
+// dialUntil dials until it works, mpv has exited, or timeout has passed.
+func dialUntil(dial func() (*mpv, error), exited <-chan struct{}, timeout time.Duration) (*mpv, error) {
+	deadline := time.Now().Add(timeout)
+	for {
+		m, err := dial()
 		if err == nil {
-			return m, cmd, nil
+			return m, nil
+		}
+		select {
+		case <-exited:
+			return nil, fmt.Errorf("mpv exited before its IPC opened: %w", err)
+		case <-time.After(100 * time.Millisecond):
 		}
 		if time.Now().After(deadline) {
-			cmd.Process.Kill()
-			return nil, nil, fmt.Errorf("mpv IPC: %w", err)
+			return nil, fmt.Errorf("mpv IPC: %w", err)
 		}
 	}
 }

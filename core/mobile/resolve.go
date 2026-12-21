@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"canalpeer.com/core/ace"
@@ -102,30 +103,129 @@ func (rc resolveChain) resolve(ctx context.Context, id string) (ace.Descriptor, 
 	}
 	// Movies live apart: sync reports every live channel the site lacks, and the
 	// site has no use for movies.
-	path, moviePath := "", ""
-	if rc.cacheDir != "" {
-		path = filepath.Join(rc.cacheDir, "descriptors", id+".json")
-		moviePath = filepath.Join(rc.cacheDir, "descriptors", "movies", id+".json")
-		for _, p := range []string{path, moviePath} {
-			if b, err := os.ReadFile(p); err == nil {
-				var d ace.Descriptor
-				if json.Unmarshal(b, &d) == nil && usable(d) {
-					return d, nil
-				}
-			}
-		}
+	if d, ok := rc.fromCache(id); ok {
+		return d, nil
 	}
 	if d, ok := rc.fromCopies(id); ok {
 		return d, nil
 	}
 	d, err := rc.race(ctx, id)
-	if err == nil && path != "" {
-		if d.Torrent != nil {
-			path = moviePath
-		}
-		keep(path, d)
+	if err == nil {
+		rc.keepFound(id, d)
 	}
 	return d, err
+}
+
+// fromCache reads a descriptor this device resolved before.
+func (rc resolveChain) fromCache(id string) (ace.Descriptor, bool) {
+	if rc.cacheDir == "" {
+		return ace.Descriptor{}, false
+	}
+	dir := filepath.Join(rc.cacheDir, "descriptors")
+	for _, p := range []string{filepath.Join(dir, id+".json"), filepath.Join(dir, "movies", id+".json"), filepath.Join(dir, "lists", id+".json")} {
+		if b, err := os.ReadFile(p); err == nil {
+			var d ace.Descriptor
+			if json.Unmarshal(b, &d) == nil && usable(d) {
+				return d, true
+			}
+		}
+	}
+	return ace.Descriptor{}, false
+}
+
+// keepFound keeps a descriptor where fromCache looks.
+func (rc resolveChain) keepFound(id string, d ace.Descriptor) {
+	if rc.cacheDir == "" {
+		return
+	}
+	dir := filepath.Join(rc.cacheDir, "descriptors")
+	if d.Torrent != nil {
+		dir = filepath.Join(dir, "movies")
+	}
+	keep(filepath.Join(dir, id+".json"), d)
+}
+
+// offline resolves without canalpeer.com or its mirrors: the device's cache,
+// then the AceStream hosts. Background resolution for the lists uses it, so a
+// list never makes the app talk to the site. It skips the archive copies:
+// callers looked there already (archiveIndex), and decoding them per id
+// costs real CPU on a TV stick.
+func (rc resolveChain) offline(ctx context.Context, id string) (ace.Descriptor, error) {
+	if d, ok := rc.fromCache(id); ok {
+		return d, nil
+	}
+	// The hosts cannot resolve an infohash.
+	if strings.HasPrefix(id, infohashPrefix) {
+		return ace.Descriptor{}, fmt.Errorf("%w: %s is not in the channel archive", ace.ErrNotFound, id)
+	}
+	d, err := rc.direct(ctx, id)
+	if err == nil && rc.cacheDir != "" {
+		// Not in descriptors/ itself: sync reports those ids to the site, and
+		// the user's list ids never go to our server from the background.
+		keep(filepath.Join(rc.cacheDir, "descriptors", "lists", id+".json"), d)
+	}
+	return d, err
+}
+
+// archiveIndex decodes the device's copy of the archive and the built-in one
+// once, keyed by content id and by infohash id; the device's copy wins.
+func (rc resolveChain) archiveIndex() map[string]ace.Descriptor {
+	idx := map[string]ace.Descriptor{}
+	var copies [][]byte
+	if rc.cacheDir != "" {
+		gz, _ := os.ReadFile(filepath.Join(rc.cacheDir, "descriptors", "all.json.gz"))
+		copies = append(copies, gz)
+	}
+	for _, gz := range append(copies, rc.builtIn) {
+		b, _ := readBatch(gz)
+		for _, e := range b.Items {
+			if !usable(e.Desc) {
+				continue
+			}
+			for _, k := range []string{e.CID, infohashPrefix + hex.EncodeToString(e.Desc.InfoHash[:])} {
+				if _, ok := idx[k]; !ok {
+					idx[k] = e.Desc
+				}
+			}
+		}
+	}
+	return idx
+}
+
+// local finds a descriptor without the network: the device's cache, then
+// the archives, decoded only when the cache has no answer.
+func (rc resolveChain) local(id string) (ace.Descriptor, bool) {
+	if d, ok := rc.fromCache(id); ok {
+		return d, true
+	}
+	d, ok := rc.archive()[id]
+	return d, ok
+}
+
+// archives keeps one decoded archive index for the process: decoding costs
+// seconds of CPU on a TV stick. A new device copy (Sync) is seen by its mtime.
+var archives struct {
+	sync.Mutex
+	key string
+	idx map[string]ace.Descriptor
+}
+
+var archiveDecodes atomic.Int32 // for tests
+
+func (rc resolveChain) archive() map[string]ace.Descriptor {
+	key := fmt.Sprintf("%s|%p|%d", rc.cacheDir, rc.builtIn, len(rc.builtIn))
+	if rc.cacheDir != "" {
+		if fi, err := os.Stat(filepath.Join(rc.cacheDir, "descriptors", "all.json.gz")); err == nil {
+			key += fmt.Sprintf("|%d|%d", fi.ModTime().UnixNano(), fi.Size())
+		}
+	}
+	archives.Lock()
+	defer archives.Unlock()
+	if archives.idx == nil || archives.key != key {
+		archives.idx, archives.key = rc.archiveIndex(), key
+		archiveDecodes.Add(1)
+	}
+	return archives.idx
 }
 
 // viaHosts asks the AceStream hosts alone, through d: the retry through WARP
@@ -133,12 +233,8 @@ func (rc resolveChain) resolve(ctx context.Context, id string) (ace.Descriptor, 
 // rest; sync reports it to the site on a later start.
 func (rc resolveChain) viaHosts(ctx context.Context, d ace.Dialer, id string) (ace.Descriptor, error) {
 	desc, err := ace.NewResolver(d).Resolve(ctx, id)
-	if err == nil && rc.cacheDir != "" {
-		dir := filepath.Join(rc.cacheDir, "descriptors")
-		if desc.Torrent != nil {
-			dir = filepath.Join(dir, "movies")
-		}
-		keep(filepath.Join(dir, id+".json"), desc)
+	if err == nil {
+		rc.keepFound(id, desc)
 	}
 	return desc, err
 }

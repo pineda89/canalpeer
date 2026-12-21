@@ -14,18 +14,18 @@
 </style>
 <main>
 	<h1 id="title"></h1>
-	<textarea id="link" placeholder="acestream://…" autofocus></textarea>
+	<textarea id="link" placeholder="acestream://… / https://….m3u" autofocus></textarea>
 	<button id="send"></button>
 	<p id="status" role="status"></p>
 </main>
 <script>
 	var texts = {
-		en: ["Type or paste the link", "Send", "Sent: look at the TV.", "That is not a channel link.", "The TV did not answer."],
-		es: ["Escribe o pega el enlace", "Enviar", "Enviado: mira la tele.", "Eso no es un enlace de canal.", "La tele no ha respondido."],
-		de: ["Link eingeben oder einfügen", "Senden", "Gesendet: schau auf den Fernseher.", "Das ist kein Kanal-Link.", "Der Fernseher hat nicht geantwortet."],
-		fr: ["Saisissez ou collez le lien", "Envoyer", "Envoyé : regardez la télé.", "Ce n'est pas un lien de chaîne.", "La télé n'a pas répondu."],
-		it: ["Scrivi o incolla il link", "Invia", "Inviato: guarda la TV.", "Non è un link di un canale.", "La TV non ha risposto."],
-		pt: ["Escreve ou cola o link", "Enviar", "Enviado: olha para a TV.", "Isso não é um link de canal.", "A TV não respondeu."]
+		en: ["Send to the TV", "Send", "Sent", "Invalid link", "TV not responding", "List sent", "Not a list link"],
+		es: ["Enviar a la tele", "Enviar", "Enviado", "Enlace no válido", "La tele no responde", "Lista enviada", "No es un enlace de lista"],
+		de: ["An den Fernseher senden", "Senden", "Gesendet", "Ungültiger Link", "Fernseher antwortet nicht", "Liste gesendet", "Kein Listen-Link"],
+		fr: ["Envoyer à la télé", "Envoyer", "Envoyé", "Lien non valide", "La télé ne répond pas", "Liste envoyée", "Pas un lien de liste"],
+		it: ["Invia alla TV", "Invia", "Inviato", "Link non valido", "La TV non risponde", "Lista inviata", "Non è un link di lista"],
+		pt: ["Enviar para a TV", "Enviar", "Enviado", "Ligação inválida", "A TV não responde", "Lista enviada", "Não é uma ligação de lista"]
 	};
 	var t = texts[(navigator.language || "en").slice(0, 2)] || texts.en;
 	var status = document.getElementById("status");
@@ -37,7 +37,10 @@
 		var x = new XMLHttpRequest();
 		x.open("POST", "/play");
 		x.setRequestHeader("Content-Type", "application/json");
-		x.onload = function () { status.textContent = x.status == 200 ? t[2] : t[3]; };
+		x.onload = function () {
+			var body = x.responseText.trim();
+			status.textContent = x.status == 200 ? (body == "list" ? t[5] : t[2]) : (body == "not_a_list" ? t[6] : t[3]);
+		};
 		x.onerror = function () { status.textContent = t[4]; };
 		x.send(JSON.stringify({ id: document.getElementById("link").value.trim() }));
 	};

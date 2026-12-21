@@ -10,7 +10,7 @@ for xml in sorted((root / "android/app/src/main/res").glob("values*/strings.xml"
     lang = xml.parent.name.removeprefix("values").lstrip("-") or "en"
     lines = []
     for s in ET.parse(xml).getroot().iter("string"):
-        v = (s.text or "").replace("\\'", "'")
+        v = (s.text or "").replace("\\'", "'").replace('\\"', '"')
         assert "\\" not in v, f"{xml}: {s.get('name')} has an escape this script does not convert"
         v = re.sub(r"%(\d+\$)?s", r"%\1@", v)  # Foundation's formats: %@ for text,
         v = re.sub(r"%(\d+\$)?d", r"%\1lld", v)  # %lld for Swift's 64-bit integers

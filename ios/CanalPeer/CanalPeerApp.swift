@@ -10,12 +10,13 @@ struct CanalPeerApp: App {
         // Plays with the silent switch on, like any video app.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         MobileSetVpn(vpnMode, dataDir) // before anything goes out
+        MobileSetUpload(uploadLevel)
         MobileReportOpen("ios", appVersion, vpnMode, dataDir)
         MobileSync(cacheDir)
     }
 
     var body: some Scene {
-        WindowGroup { HomeView() }
+        WindowGroup { GuideView() }
     }
 }
 
@@ -27,8 +28,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Self.orientations
     }
 }
-
-struct Channel: Identifiable { let id: String }
 
 let cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].path
 
@@ -46,6 +45,11 @@ let dataDir: String = {
 /// How the app reaches the network: "auto" (direct, WARP if nothing connects), "on" or "off".
 let vpnModeKey = "vpn_mode"
 var vpnMode: String { UserDefaults.standard.string(forKey: vpnModeKey) ?? "auto" }
+
+/// How much the app shares with other viewers, a slider from none to unlimited (the core's ids).
+let uploadLevelKey = "upload_level"
+let uploadLevels = ["off", "0.5", "1", "3", "5", "unlimited"]
+var uploadLevel: String { UserDefaults.standard.string(forKey: uploadLevelKey) ?? "unlimited" }
 
 /// The core's own parsing: a content id or any acestream:// link, nil if neither.
 func normalize(_ s: String) -> String? {

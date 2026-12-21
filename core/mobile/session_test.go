@@ -33,7 +33,11 @@ func (f *fakeRunner) Run(ctx context.Context) error {
 func (f *fakeRunner) Stats() ace.SwarmStats {
 	f.h.mu.Lock()
 	defer f.h.mu.Unlock()
-	return ace.SwarmStats{Connected: 3, Uploaded: f.h.uploaded, Dialed: f.h.dialed, Handshook: f.h.handshook,
+	connected := int64(3)
+	if f.h.gone {
+		connected = 0
+	}
+	return ace.SwarmStats{Connected: connected, Uploaded: f.h.uploaded, Dialed: f.h.dialed, Handshook: f.h.handshook,
 		CoordinatorStats: ace.CoordinatorStats{Front: f.h.front, Played: f.h.played, Edge: f.h.front + 10}}
 }
 
@@ -46,6 +50,7 @@ type harness struct {
 	front      int64
 	played     int64
 	uploaded   int64 // every swarm reports this as its Uploaded
+	gone       bool  // every swarm reports no peer connected (else 3)
 
 	dialed, handshook int64 // every swarm reports these
 	direct, warp      *fakeDialer
@@ -55,6 +60,7 @@ type harness struct {
 	onWarp            bool
 	remembered        bool
 	switchAfter       time.Duration // 0: an hour, the rule never fires
+	stoppedAfter      time.Duration // 0: an hour, no broadcast is ever seen stopped
 	warpCalls         int
 	switches          int
 	forgets           int
@@ -86,7 +92,13 @@ func (h *harness) deps(stallAfter, giveUpAfter time.Duration) deps {
 	if switchAfter == 0 {
 		switchAfter = time.Hour
 	}
+	stoppedAfter := h.stoppedAfter
+	if stoppedAfter == 0 {
+		stoppedAfter = time.Hour
+	}
 	return deps{
+		stoppedAfter:   stoppedAfter,
+		stoppedRestart: time.Hour,
 		resolve: func(context.Context, string) (ace.Descriptor, error) {
 			h.mu.Lock()
 			defer h.mu.Unlock()

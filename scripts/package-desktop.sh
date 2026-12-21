@@ -60,7 +60,7 @@ mac() {
 	fetch mpv-$MPV_VERSION-macos-14-arm.zip $MPV_MAC_SHA
 	stage
 	(cd "$BUILDDIR/desktop" && GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 \
-		go build -trimpath -tags disable_libutp -ldflags="-s -w -X main.version=$VERSION" -o "$BUILDDIR/canalpeer" .)
+		go build -trimpath -tags purego_utp -ldflags="-s -w -X main.version=$VERSION" -o "$BUILDDIR/canalpeer" .)
 	local app=$OUT/CanalPeer.app
 	rm -rf "$app" && mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 	cp "$BUILDDIR/canalpeer" "$app/Contents/MacOS/canalpeer"
@@ -120,7 +120,7 @@ linux() { # x64|arm64
 	local top=$BUILDDIR/linux-$arch dir=$BUILDDIR/linux-$arch/CanalPeer
 	mkdir -p "$dir"
 	(cd "$BUILDDIR/desktop" && GOOS=linux GOARCH=$goarch CGO_ENABLED=0 \
-		go build -trimpath -tags disable_libutp -ldflags="-s -w -X main.version=$VERSION" -o "$dir/canalpeer" .)
+		go build -trimpath -tags purego_utp -ldflags="-s -w -X main.version=$VERSION" -o "$dir/canalpeer" .)
 	cat > "$dir/THIRD-PARTY-NOTICES.txt" <<NOTICE
 CanalPeer plays video with mpv (https://mpv.io) installed from your distribution;
 it does not include mpv. mpv is licensed under the GNU General Public License

@@ -274,3 +274,46 @@ func TestResolvePlainTorrentIsAMovie(t *testing.T) {
 		t.Fatalf("trackers %q", d.Trackers)
 	}
 }
+
+// AceStream packs several trackers into one entry, separated by whitespace.
+const packedTrackers = " udp://a:80/announce  udp://b:1337/announce\tudp://a:80/announce "
+
+func TestParseDescriptorSplitsPackedTrackers(t *testing.T) {
+	m := ligaDescriptor(t)
+	m["trackers"] = []any{packedTrackers, "", "udp://c:1/announce"}
+	plain, _ := Encode(m)
+	d, err := ParseDescriptor(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(d.Trackers, ","); got != "udp://a:80/announce,udp://b:1337/announce,udp://c:1/announce" {
+		t.Fatalf("trackers %q", d.Trackers)
+	}
+}
+
+func TestParseTorrentSplitsPackedTrackers(t *testing.T) {
+	raw, _ := Encode(map[string]any{
+		"announce":      packedTrackers,
+		"announce-list": []any{[]any{"udp://b:1337/announce udp://c:1/announce", " "}},
+		"info":          map[string]any{"name": "Movie"},
+	})
+	d, err := parseTorrent(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(d.Trackers, ","); got != "udp://a:80/announce,udp://b:1337/announce,udp://c:1/announce" {
+		t.Fatalf("trackers %q", d.Trackers)
+	}
+}
+
+// Descriptors kept as JSON (device cache, site archive, baked snapshot) were
+// written before trackers were split.
+func TestDescriptorJSONSplitsPackedTrackers(t *testing.T) {
+	var d Descriptor
+	if err := json.Unmarshal([]byte(`{"Trackers":[`+fmt.Sprintf("%q", packedTrackers)+`]}`), &d); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(d.Trackers, ","); got != "udp://a:80/announce,udp://b:1337/announce" {
+		t.Fatalf("trackers %q", d.Trackers)
+	}
+}

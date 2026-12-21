@@ -53,7 +53,7 @@ func TestLiveChannel(t *testing.T) {
 // TestLiveUpload plays a real channel for 3 minutes and checks peers took
 // pieces from us (AceStream peers first request after ~45-75 s, measured):
 //
-//	ACEWEB_LIVE_CID=<content id> go test -tags live,disable_libutp -run TestLiveUpload -v -timeout 5m ./ace/
+//	ACEWEB_LIVE_CID=<content id> go test -tags live,purego_utp -run TestLiveUpload -v -timeout 5m ./ace/
 func TestLiveUpload(t *testing.T) {
 	cid := os.Getenv("ACEWEB_LIVE_CID")
 	if cid == "" {

@@ -45,6 +45,7 @@ class SendRulesTest {
         assertTrue(liveChannel("playing", vod = false))
         assertTrue(liveChannel("searching", vod = false))
         assertTrue(liveChannel("reconnecting", vod = false))
+        assertTrue(liveChannel("stalled", vod = false))
         assertFalse(liveChannel("resolving", vod = false)) // a movie looks live here
         assertFalse(liveChannel(null, vod = false)) // no status yet
         assertFalse(liveChannel("failed", vod = false))

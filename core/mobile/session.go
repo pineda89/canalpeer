@@ -36,7 +36,7 @@ type Options struct {
 
 // Status is a snapshot for the player screen.
 type Status struct {
-	Phase     string // "resolving" | "searching" | "playing" | "reconnecting" | "failed"
+	Phase     string // "resolving" | "searching" | "playing" | "reconnecting" | "stalled" | "failed"
 	Peers     int64  // peers past the handshake right now
 	LagPieces int64  // pieces between playback and the live edge
 	Err       string // only when failed: "not_found" | "network" | "no_peers" | "no_space" | "vpn"
@@ -56,6 +56,12 @@ type deps struct {
 	newSwarm    func(ace.SwarmConfig) runner
 	stallAfter  time.Duration // no bytes this long while playing: restart the swarm
 	giveUpAfter time.Duration // no bytes at all this long: the channel is dead
+	// Peers connected, no new piece advertised and no bytes this long: the
+	// broadcast stopped. The swarm is kept instead of restarted every stallAfter.
+	stoppedAfter time.Duration
+	// A swarm stalled this long since it started is replaced: its peers may be stale
+	// ones filling the pool while the broadcast goes on elsewhere.
+	stoppedRestart time.Duration
 
 	cacheDir     string                      // Options.CacheDir: movies keep their pieces in its vod folder
 	dataDir      string                      // Options.DataDir: the history of channels played
@@ -88,6 +94,9 @@ type Session struct {
 	done       chan struct{}
 	stopOnce   sync.Once
 	lastWrite  atomic.Int64 // unix nanos of the last TS bytes, 0 = none yet
+	edge       int64        // the newest piece any swarm of the session advertised; run's goroutine only
+	edgeAt     time.Time    // when edge last moved
+	stalled    bool         // the broadcast stopped and nothing came since; run's goroutine only
 	meter      *rateMeter
 	up         upMeter
 
@@ -122,11 +131,13 @@ func Start(o *Options) (*Session, error) {
 	go rc.syncInBackground()
 	remembered := func(now time.Time) bool { return route.Mode() == "auto" && route.Remembered(now) }
 	return start(o, deps{
-		resolve:     rc.resolve,
-		resolveVia:  rc.viaHosts,
-		newSwarm:    func(cfg ace.SwarmConfig) runner { return ace.NewSwarm(cfg) },
-		stallAfter:  15 * time.Second,
-		giveUpAfter: 3 * time.Minute,
+		resolve:        rc.resolve,
+		resolveVia:     rc.viaHosts,
+		newSwarm:       func(cfg ace.SwarmConfig) runner { return ace.NewSwarm(cfg) },
+		stallAfter:     15 * time.Second,
+		giveUpAfter:    3 * time.Minute,
+		stoppedAfter:   30 * time.Second,
+		stoppedRestart: 2 * time.Minute,
 		// Follows the route at every dial: direct whenever this session is.
 		direct:      route.Dialer(),
 		warp:        route.Warp,
@@ -449,7 +460,8 @@ func (s *Session) watch(ctx context.Context, began, swarmStart time.Time, rule m
 	var warp chan bringUp // set while WARP comes up
 	var retryAt time.Time // after a failed bring-up, when to ask again
 	nothingYet := func() bool {
-		return s.lastWrite.Load() < swarmStart.UnixNano() && s.sw.Stats().Handshook == 0
+		// A stopped broadcast is no reason to move.
+		return !s.stalled && s.lastWrite.Load() < swarmStart.UnixNano() && s.sw.Stats().Handshook == 0
 	}
 	for {
 		select {
@@ -472,7 +484,12 @@ func (s *Session) watch(ctx context.Context, began, swarmStart time.Time, rule m
 			}
 			continue
 		}
-		s.up.sample(time.Now(), s.sw.Stats().Uploaded)
+		ss := s.sw.Stats()
+		now := time.Now()
+		s.up.sample(now, ss.Uploaded)
+		if ss.Edge > s.edge {
+			s.edge, s.edgeAt = ss.Edge, now
+		}
 		last := s.lastWrite.Load()
 		if rule != noRule && warp == nil && !time.Now().Before(retryAt) && time.Since(swarmStart) >= s.d.switchAfter && nothingYet() {
 			switch {
@@ -494,11 +511,24 @@ func (s *Session) watch(ctx context.Context, began, swarmStart time.Time, rule m
 			continue
 		}
 		lastAt := time.Unix(0, last)
-		if st := s.sw; st != nil && time.Now().Second()%10 == 0 {
-			ss := st.Stats()
+		if now.Second()%10 == 0 {
 			log.Printf("canalpeer phase=%s edge=%d front=%d skips=%d bytes=%d peers=%d pending=%d",
 				s.Status().Phase, ss.Edge, ss.Front, ss.Skips, ss.BytesWritten, ss.Connected, ss.Pending)
 		}
+		// The broadcast stopped: its peers answer but have nothing new. A
+		// new swarm every stallAfter would only redial the same peers, so the
+		// swarm is replaced every stoppedRestart instead (stale peers can fill
+		// its pool), and the session keeps saying so, peers or not, until
+		// bytes come or the edge moves.
+		if (ss.Connected > 0 || s.stalled) && now.Sub(lastAt) >= s.d.stoppedAfter && now.Sub(s.edgeAt) >= s.d.stoppedAfter {
+			s.stalled = true
+			s.set("stalled", "")
+			if now.Sub(swarmStart) >= s.d.stoppedRestart {
+				return stalled, nil
+			}
+			continue
+		}
+		s.stalled = false
 		if lastAt.After(swarmStart) {
 			s.set("playing", "")
 		}

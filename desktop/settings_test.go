@@ -50,3 +50,24 @@ func TestSettingsEngine(t *testing.T) {
 		t.Fatalf("after saving the engine off: %+v", s)
 	}
 }
+
+func TestSettingsUploadRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	saveVpn(dir, "on")
+	saveEngine(dir, true)
+	saveUpload(dir, "3")
+	if s := loadSettings(dir); s.Upload != "3" || s.Vpn != "on" || !s.Engine {
+		t.Fatalf("after saving the upload level: %+v", s)
+	}
+}
+
+func TestSettingsUploadDefault(t *testing.T) {
+	dir := t.TempDir()
+	if s := loadSettings(dir); s.Upload != "unlimited" {
+		t.Fatalf("missing file: %+v", s)
+	}
+	os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"upload":"turbo"}`), 0o644)
+	if s := loadSettings(dir); s.Upload != "unlimited" {
+		t.Fatalf("unknown level: %+v", s)
+	}
+}

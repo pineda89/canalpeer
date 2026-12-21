@@ -74,7 +74,7 @@ func TestFlowBackTwiceThenClose(t *testing.T) {
 }
 
 func TestLauncherRejectsBadLink(t *testing.T) {
-	if link, errText := validate("nonsense"); link != "" || errText != "That is not a content ID or acestream:// link." {
+	if link, errText := validate("nonsense"); link != "" || errText != "Invalid ID or link" {
 		t.Fatalf("validate(nonsense) = %q, %q", link, errText)
 	}
 	id := strings.Repeat("ab", 20)

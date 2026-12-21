@@ -25,7 +25,7 @@ func newFakeWindow() *fakeWindow {
 }
 
 func launchAsync(f *fakeWindow, links chan string) chan [2]any {
-	launch := makeLaunch(f.open, func() launcherView { return launcherView{Version: "1.1.0"} }, func() {}, func() {}, func(string) {}, func(string) {}, func(string) string { return "" })
+	launch := makeLaunch(f.open, func() launcherView { return launcherView{Version: "1.1.0"} }, func() {}, func() {}, func(string) {}, func(string) {}, func(string) string { return "" }, func(string) {}, func(string) string { return "" })
 	res := make(chan [2]any, 1)
 	go func() {
 		l, q := launch(links)
@@ -91,7 +91,7 @@ func TestLaunchWindowFailureIsNotQuit(t *testing.T) {
 		close(closed)
 		return launcherWindow{close: func() {}, closed: closed, failed: true}
 	}
-	launch := makeLaunch(open, func() launcherView { return launcherView{} }, func() {}, func() {}, func(string) {}, func(string) {}, func(string) string { return "" })
+	launch := makeLaunch(open, func() launcherView { return launcherView{} }, func() {}, func() {}, func(string) {}, func(string) {}, func(string) string { return "" }, func(string) {}, func(string) string { return "" })
 	if link, quit := launch(nil); link != "" || quit {
 		t.Fatalf("a window that never opened reads as %q quit=%v", link, quit)
 	}
@@ -101,11 +101,38 @@ func TestLaunchPassesSetEngine(t *testing.T) {
 	f := newFakeWindow()
 	var got string
 	launch := makeLaunch(f.open, func() launcherView { return launcherView{Version: "1.1.0"} }, func() {}, func() {}, func(string) {}, func(string) {},
-		func(mode string) string { got = mode; return txtEngineBusy })
+		func(mode string) string { got = mode; return txtEngineBusy }, func(string) {}, func(string) string { return "" })
 	go launch(nil)
 	<-f.opened
 	if note := f.h.setEngine("on"); note != txtEngineBusy || got != "on" {
 		t.Fatalf("note %q, mode %q", note, got)
+	}
+	close(f.closed)
+}
+
+func TestLaunchPassesSetUpload(t *testing.T) {
+	f := newFakeWindow()
+	var got string
+	launch := makeLaunch(f.open, func() launcherView { return launcherView{Version: "1.1.0"} }, func() {}, func() {}, func(string) {}, func(string) {},
+		func(string) string { return "" }, func(level string) { got = level }, func(string) string { return "" })
+	go launch(nil)
+	<-f.opened
+	f.h.setUpload("0.5")
+	if got != "0.5" {
+		t.Fatalf("level %q", got)
+	}
+	close(f.closed)
+}
+
+func TestLaunchPassesLists(t *testing.T) {
+	f := newFakeWindow()
+	var got string
+	launch := makeLaunch(f.open, func() launcherView { return launcherView{Version: "1.1.0"} }, func() {}, func() {}, func(string) {}, func(string) {},
+		func(string) string { return "" }, func(string) {}, func(req string) string { got = req; return "[]" })
+	go launch(nil)
+	<-f.opened
+	if reply := f.h.lists(`{"op":"lists"}`); reply != "[]" || got != `{"op":"lists"}` {
+		t.Fatalf("reply %q, request %q", reply, got)
 	}
 	close(f.closed)
 }

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"canalpeer.com/core/mobile"
@@ -22,6 +23,13 @@ import (
 // version is the repo's VERSION, shared by every app; set at build with
 // -ldflags "-X main.version=…" (scripts/package-desktop.sh).
 var version = "0.0.0"
+
+// guideZap is where in the guide the playing channel was chosen.
+var guideZap zapContext
+
+// playerZap is &guideZap when there is a launcher to go back to: mpv zaps and
+// opens the guide only then.
+var playerZap *zapContext
 
 func main() {
 	runMain(func() { os.Exit(app()) })
@@ -63,6 +71,7 @@ func app() int {
 	// The route first: the update check and Sync already go through WARP when it is on.
 	settings := loadSettings(data)
 	mobile.SetVpn(settings.Vpn, data)
+	mobile.SetUpload(settings.Upload)
 	// The engine for other apps lives as long as the app.
 	engine := &engineSwitch{dir: data, stop: mobile.StopEngine, start: func() error {
 		return mobile.StartEngine(&mobile.Options{CacheDir: data, DataDir: data})
@@ -97,7 +106,7 @@ func app() int {
 			return
 		}
 		if !canUpdate || applyFailed(data, v) {
-			up.set(offer{fmt.Sprintf("CanalPeer %s is available — press U to download", v), urls[0], v})
+			up.set(offer{fmt.Sprintf("CanalPeer %s available · U to download", v), urls[0], v})
 			return
 		}
 		s, err := prepareUpdate(v, urls, sig, filepath.Join(data, "update", "next"), runtime.GOOS)
@@ -126,9 +135,15 @@ func app() int {
 		}
 	}
 	play := func(link string, links <-chan string) ending {
+		guideZap.keepFor(link) // a link typed or from outside has no place in the guide
 		return playOnce(bin, link, links, conf, script, data, version, up)
 	}
 	var launch launchFunc
+	var mini *stage // the guide's mini video; nil where windows cannot be placed
+	if miniAvailable() {
+		mini = &stage{start: startMini(bin, conf, script, data), frame: launcherFrame, focusLauncher: focusLauncher,
+			refocus: runtime.GOOS != "darwin"} // macOS: --focus-on=never
+	}
 	if open := webViewOpener(data); open != nil {
 		view := func() launcherView {
 			text, url := up.banner()
@@ -143,6 +158,9 @@ func app() int {
 			s := loadSettings(data)
 			v.Vpn, v.VpnInUse = s.Vpn, mobile.VpnInUse()
 			v.Engine, v.EngineNote = s.Engine, engine.note()
+			v.Upload = s.Upload
+			v.Nav = guideZap.nav()
+			v.Mini = mini != nil
 			return v
 		}
 		download := func() {
@@ -164,7 +182,27 @@ func app() int {
 			mobile.SetVpn(mode, data)
 		}
 		launch = makeLaunch(open, view, download, func() { openInBrowser(notices) }, forget, setVpn,
-			func(mode string) string { return engine.set(mode == "on") })
+			func(mode string) string { return engine.set(mode == "on") },
+			func(level string) {
+				saveUpload(data, level)
+				mobile.SetUpload(level)
+			},
+			func(req string) string {
+				if mini != nil {
+					if out, ok := mini.op(&guideZap, req); ok {
+						return out
+					}
+				}
+				return listsOp(data, &guideZap, req)
+			})
+		if mini != nil {
+			inner := launch
+			launch = func(links <-chan string) (string, bool) {
+				defer mini.stop() // the launcher is gone: so is its mini
+				return inner(links)
+			}
+		}
+		playerZap = &guideZap
 	}
 	runFlow(first, links, launch, play)
 	if s := up.staged(); s != nil {
@@ -181,7 +219,7 @@ func playOnce(bin, link string, links <-chan string, conf, script, data, version
 	defer os.Remove(ipc) // mpv killed leaves its socket behind
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel() // mpv must not outlive its viewing
-	m, cmd, err := startMpv(ctx, bin, mpvArgs(ipc, conf, script), ipc)
+	m, cmd, exited, err := startMpv(ctx, bin, mpvArgs(ipc, conf, script), ipc)
 	if err != nil {
 		log.Print("mpv: ", err)
 		alert("CanalPeer could not start its player.\n\n" + err.Error())
@@ -189,13 +227,7 @@ func playOnce(bin, link string, links <-chan string, conf, script, data, version
 	}
 	release := killOnExit(func() { cmd.Process.Kill() })
 	defer release()
-	var p *player
-	p = newPlayer(m, func(id string) (session, error) {
-		return mobile.Start(&mobile.Options{ContentID: id, CacheDir: data, DataDir: data, Vpn: p.vpn})
-	}, filepath.Join(data, "cuts.jsonl"))
-	p.version = version
-	p.vpn, p.settingsDir = loadSettings(data).Vpn, data
-	p.setVpn = func(mode string) { mobile.SetVpn(mode, data) }
+	p := appPlayer(m, data)
 	up.attach(p)
 	defer up.attach(nil)
 	if link != "" {
@@ -216,11 +248,60 @@ func playOnce(bin, link string, links <-chan string, conf, script, data, version
 		}
 	}
 	m.close()
-	cmd.Wait()
+	<-exited
 	if cmd.ProcessState != nil && cmd.ProcessState.ExitCode() == mpvBackCode {
 		return endBack
 	}
 	return endQuit
+}
+
+// appPlayer is the player for one mpv, on the core of this app.
+func appPlayer(m mpvCtl, data string) *player {
+	var p *player
+	p = newPlayer(m, func(id string) (session, error) {
+		return mobile.Start(&mobile.Options{ContentID: id, CacheDir: data, DataDir: data, Vpn: p.vpn})
+	}, filepath.Join(data, "cuts.jsonl"))
+	p.version, p.zap = version, playerZap
+	p.vpn, p.settingsDir = loadSettings(data).Vpn, data
+	p.setVpn = func(mode string) { mobile.SetVpn(mode, data) }
+	return p
+}
+
+// miniRuns numbers the minis' mpv sockets.
+var miniRuns atomic.Int64
+
+// miniIPC is a new socket per mini: never one an ending mpv still owns, or
+// that its goroutine removes once it is gone.
+func miniIPC(bin string) string { return fmt.Sprintf("%s-mini%d", ipcPath(bin), miniRuns.Add(1)) }
+
+// startMini runs mpv for the guide's mini at the slot, link playing; the
+// update offer stays on the launcher.
+func startMini(bin, conf, script, data string) func(link string, at rect, keys func(string) bool) (*miniRun, error) {
+	return func(link string, at rect, keys func(string) bool) (*miniRun, error) {
+		ipc := miniIPC(bin)
+		ctx, cancel := context.WithCancel(context.Background())
+		m, cmd, exited, err := startMpv(ctx, bin, append(mpvArgs(ipc, conf, script), miniArgs(at)...), ipc)
+		if err != nil {
+			cancel()
+			log.Print("mpv: ", err)
+			return nil, err
+		}
+		release := killOnExit(func() { cmd.Process.Kill() })
+		p := appPlayer(m, data)
+		p.keys = keys
+		p.play(link)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			p.run(ctx)
+			cancel() // mpv must not outlive its viewing
+			m.close()
+			<-exited
+			os.Remove(ipc)
+			release()
+		}()
+		return &miniRun{m: m, play: p.play, focus: func() { focusPlayer(cmd.Process.Pid, m) }, stop: cancel, done: done}, nil
+	}
 }
 
 func dataDir() string {

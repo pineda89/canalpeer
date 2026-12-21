@@ -20,12 +20,12 @@
 </main>
 <script>
 	var texts = {
-		en: ["Type or paste the link", "Send", "Sent: look at the TV.", "That is not a channel or list link.", "The TV did not answer.", "Link sent: look at the TV.", "That is not a list link."],
-		es: ["Escribe o pega el enlace", "Enviar", "Enviado: mira la tele.", "Eso no es un enlace de canal ni de lista.", "La tele no ha respondido.", "Enlace enviado: mira la tele.", "Eso no es un enlace de lista."],
-		de: ["Link eingeben oder einfügen", "Senden", "Gesendet: schau auf den Fernseher.", "Das ist weder ein Kanal- noch ein Listen-Link.", "Der Fernseher hat nicht geantwortet.", "Link gesendet: schau auf den Fernseher.", "Das ist kein Listen-Link."],
-		fr: ["Saisissez ou collez le lien", "Envoyer", "Envoyé : regardez la télé.", "Ce n'est ni un lien de chaîne ni un lien de liste.", "La télé n'a pas répondu.", "Lien envoyé : regardez la télé.", "Ce n'est pas un lien de liste."],
-		it: ["Scrivi o incolla il link", "Invia", "Inviato: guarda la TV.", "Non è un link di un canale né di una lista.", "La TV non ha risposto.", "Link inviato: guarda la TV.", "Non è un link di una lista."],
-		pt: ["Escreve ou cola o link", "Enviar", "Enviado: olha para a TV.", "Isso não é um link de canal nem de lista.", "A TV não respondeu.", "Link enviado: olha para a TV.", "Isso não é um link de lista."]
+		en: ["Send to the TV", "Send", "Sent", "Invalid link", "TV not responding", "List sent", "Not a list link"],
+		es: ["Enviar a la tele", "Enviar", "Enviado", "Enlace no válido", "La tele no responde", "Lista enviada", "No es un enlace de lista"],
+		de: ["An den Fernseher senden", "Senden", "Gesendet", "Ungültiger Link", "Fernseher antwortet nicht", "Liste gesendet", "Kein Listen-Link"],
+		fr: ["Envoyer à la télé", "Envoyer", "Envoyé", "Lien non valide", "La télé ne répond pas", "Liste envoyée", "Pas un lien de liste"],
+		it: ["Invia alla TV", "Invia", "Inviato", "Link non valido", "La TV non risponde", "Lista inviata", "Non è un link di lista"],
+		pt: ["Enviar para a TV", "Enviar", "Enviado", "Ligação inválida", "A TV não responde", "Lista enviada", "Não é uma ligação de lista"]
 	};
 	var t = texts[(navigator.language || "en").slice(0, 2)] || texts.en;
 	var status = document.getElementById("status");

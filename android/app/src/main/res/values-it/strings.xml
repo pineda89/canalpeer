@@ -108,6 +108,7 @@
     <!-- The guide (lists) -->
     <string name="guide_open_link">Apri link</string>
     <string name="guide_live">In diretta</string>
+    <string name="guide_lists">Liste</string>
     <string name="guide_search">Cerca</string>
     <string name="guide_manage">Gestisci liste</string>
     <string name="guide_channels">Canali</string>

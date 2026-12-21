@@ -108,6 +108,7 @@
     <!-- The guide (lists) -->
     <string name="guide_open_link">Link öffnen</string>
     <string name="guide_live">Live</string>
+    <string name="guide_lists">Listen</string>
     <string name="guide_search">Suchen</string>
     <string name="guide_manage">Listen verwalten</string>
     <string name="guide_channels">Sender</string>

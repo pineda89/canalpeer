@@ -6,14 +6,16 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 )
 
 // MaxLogoBytes is the largest channel logo downloaded.
 const MaxLogoBytes = 512 << 10
 
-// failedLogos remembers, for the process, the logos that could not be had, so
-// a dead logo is asked for once.
+// failedLogos remembers, for the process, the logos that are gone for good (a 4xx,
+// too big, a bad link), so a dead logo is asked for once. Offline or a server
+// error is not remembered: the next request tries again.
 var failedLogos sync.Map // url -> error
 
 // Logo returns the image at url, from <cacheDir>/logos when it was fetched
@@ -30,7 +32,7 @@ func Logo(ctx context.Context, cacheDir, url string) ([]byte, error) {
 	}
 	b, err := get(ctx, url, MaxLogoBytes, false)
 	if err != nil {
-		if ctx.Err() == nil { // a cancelled request says nothing about the logo
+		if ctx.Err() == nil && permanent(err) { // a cancelled request says nothing about the logo
 			failedLogos.Store(url, err)
 		}
 		return nil, err
@@ -45,4 +47,8 @@ func Logo(ctx context.Context, cacheDir, url string) ([]byte, error) {
 		}
 	}
 	return b, nil
+}
+
+func permanent(err error) bool {
+	return err != errUnreachable && !strings.HasPrefix(err.Error(), "http_5")
 }

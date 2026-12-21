@@ -26,7 +26,7 @@ object Logos {
     private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8 / 1024).toInt()) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount / 1024
     }
-    private val failed: MutableSet<String> = ConcurrentHashMap.newKeySet() // not an image, or gone: the initial stays
+    private val failed: MutableSet<String> = ConcurrentHashMap.newKeySet() // not an image: the initial stays
     private val tasks = WeakHashMap<ImageView, Future<*>>() // main thread only
 
     /** Shows url's logo in view, the name's initial until it loads or when there is none. */
@@ -38,8 +38,10 @@ object Logos {
         if (url.isEmpty() || url in failed) return
         val dir = view.context.cacheDir.absolutePath
         tasks[view] = pool.submit {
-            val bmp = try { decode(Mobile.logo(dir, url)) } catch (e: Exception) { null }
-            if (bmp == null) failed.add(url) else {
+            // A failed download is the core's to remember (a 4xx) or retry (offline).
+            val bytes = try { Mobile.logo(dir, url) } catch (e: Exception) { null }
+            val bmp = bytes?.let(::decode)
+            if (bmp == null) { if (bytes != null) failed.add(url) } else {
                 cache.put(url, bmp)
                 main.post { if (view.tag == url) view.setImageBitmap(bmp) }
             }

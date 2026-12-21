@@ -3,6 +3,7 @@ package lists
 import (
 	"bytes"
 	"context"
+	"net"
 	"net/http"
 	"path/filepath"
 	"sync/atomic"
@@ -53,5 +54,40 @@ func TestLogoTooBig(t *testing.T) {
 	wantCode(t, err, "too_big")
 	if files, _ := filepath.Glob(filepath.Join(dir, "logos", "*")); len(files) != 0 {
 		t.Fatalf("cached: %v", files)
+	}
+}
+
+// Offline or a server error says nothing lasting about the logo: the next request tries again.
+func TestLogoNetworkFailureRetried(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+	u := "http://" + addr + "/l.png"
+	dir := t.TempDir()
+	_, err = Logo(context.Background(), dir, u)
+	wantCode(t, err, "unreachable")
+
+	var hits atomic.Int32
+	ln, err = net.Listen("tcp", addr)
+	if err != nil {
+		t.Skip("port taken meanwhile:", err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Write([]byte("png"))
+	})}
+	go srv.Serve(ln)
+	t.Cleanup(func() { srv.Close() })
+	_, err = Logo(context.Background(), dir, u)
+	wantCode(t, err, "http_503")
+	b, err := Logo(context.Background(), dir, u)
+	if err != nil || string(b) != "png" {
+		t.Fatalf("Logo = %q, %v", b, err)
 	}
 }

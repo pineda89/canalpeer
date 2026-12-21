@@ -8,7 +8,7 @@ import (
 func TestLauncherHTML(t *testing.T) {
 	page := launcherHTML(launcherView{Version: "1.1.0"})
 	for _, want := range []string{"Content ID or acestream:// link", ">Watch<", "Version 1.1.0",
-		"P2P video player", "#5fb8a0", "@font-face", "Licenses", "That is not a content ID"} {
+		"P2P video player", "#5fb8a0", "@font-face", "Licenses", "Invalid ID or link"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("launcher page lacks %q", want)
 		}
@@ -16,8 +16,8 @@ func TestLauncherHTML(t *testing.T) {
 	if strings.Contains(page, `class="banner"`) {
 		t.Error("banner shown with nothing to say")
 	}
-	page = launcherHTML(launcherView{Version: "1.1.0", Banner: "CanalPeer 1.2.0 is available", BannerAction: "download"})
-	for _, want := range []string{`class="banner"`, "CanalPeer 1.2.0 is available", "cpDownload()"} {
+	page = launcherHTML(launcherView{Version: "1.1.0", Banner: "CanalPeer 1.2.0 available", BannerAction: "download"})
+	for _, want := range []string{`class="banner"`, "CanalPeer 1.2.0 available", "cpDownload()"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("banner page lacks %q", want)
 		}
@@ -75,7 +75,7 @@ func TestLauncherEscapesRecentName(t *testing.T) {
 func TestLauncherSettingsPanel(t *testing.T) {
 	page := launcherHTML(launcherView{Version: "1.1.0", Vpn: "on"})
 	for _, want := range []string{"⚙", `id="settings"`, "VPN (WARP)", ">Automatic<", ">On<", ">Off<",
-		`class="opt on" data-mode="on"`, "cpSetVpn(", "All the app goes through WARP."} {
+		`class="opt on" data-mode="on"`, "cpSetVpn(", "Everything through WARP"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("launcher page lacks %q", want)
 		}
@@ -90,10 +90,10 @@ func TestLauncherSettingsPanel(t *testing.T) {
 	if strings.Contains(page, `class="opt on" data-mode="auto"`) || strings.Contains(page, `class="opt on" data-mode="off"`) {
 		t.Error("more than one mode marked")
 	}
-	if strings.Contains(page, "In use now: through WARP") {
+	if strings.Contains(page, "Now through WARP") {
 		t.Error("in-use line shown while WARP is not in use")
 	}
-	if page := launcherHTML(launcherView{Version: "1.1.0", Vpn: "auto", VpnInUse: true}); !strings.Contains(page, "In use now: through WARP") ||
+	if page := launcherHTML(launcherView{Version: "1.1.0", Vpn: "auto", VpnInUse: true}); !strings.Contains(page, "Now through WARP") ||
 		!strings.Contains(page, `class="opt on" data-mode="auto"`) {
 		t.Error("in-use line or auto mark missing")
 	}
@@ -102,7 +102,7 @@ func TestLauncherSettingsPanel(t *testing.T) {
 func TestLauncherEngine(t *testing.T) {
 	page := launcherHTML(launcherView{Version: "1.1.0", Vpn: "auto"})
 	for _, want := range []string{"Engine for other apps", `class="opt on" data-engine="off"`, `data-engine="on"`,
-		"Only CanalPeer plays the channels.", "127.0.0.1:6878 while CanalPeer is open.", "cpSetEngine("} {
+		"Only CanalPeer plays channels", "127.0.0.1:6878 while CanalPeer is open", "cpSetEngine("} {
 		if !strings.Contains(page, want) {
 			t.Errorf("launcher page lacks %q", want)
 		}
@@ -115,7 +115,7 @@ func TestLauncherEngine(t *testing.T) {
 		t.Error("engine on not marked alone")
 	}
 	page = launcherHTML(launcherView{Version: "1.1.0", Vpn: "auto", EngineNote: txtEngineBusy})
-	if !strings.Contains(page, "Port 6878 is in use: close Ace Stream first.") {
+	if !strings.Contains(page, txtEngineBusy) {
 		t.Error("busy text missing")
 	}
 }

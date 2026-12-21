@@ -58,10 +58,10 @@ func (a *appUpdate) banner() (text, url string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.next != nil {
-		return "CanalPeer " + a.next.version + " will be installed when you close the app.", ""
+		return "CanalPeer " + a.next.version + " installs when you close the app", ""
 	}
 	if a.offer != nil && a.offer.url != "" {
-		return "CanalPeer " + a.offer.version + " is available", a.offer.url
+		return "CanalPeer " + a.offer.version + " available", a.offer.url
 	}
 	if a.offer != nil {
 		return a.offer.text, ""

@@ -56,7 +56,7 @@ func runFlow(first string, links <-chan string, launch launchFunc, play playFunc
 func validate(text string) (link, errText string) {
 	id, err := mobile.Normalize(strings.TrimSpace(text))
 	if err != nil || id == "" {
-		return "", "That is not a content ID or acestream:// link."
+		return "", "Invalid ID or link"
 	}
 	return id, "" // as is: an infohash id ("ih-...") is not one behind "acestream://"
 }

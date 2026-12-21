@@ -280,7 +280,7 @@ func TestBadLinkSaysSo(t *testing.T) {
 	r := newRig(t)
 	r.p.play("acestream://nope")
 	r.tick()
-	if txt := r.ctl.lastText(); !strings.Contains(txt, "This link is not valid.") {
+	if txt := r.ctl.lastText(); !strings.Contains(txt, txtBadLink) {
 		t.Fatalf("text %q", txt)
 	}
 }

@@ -25,9 +25,9 @@ local vpn_mode, vpn_inuse = "auto", false
 local panel_x = nil -- left edge of the open panel
 local vpn_rows = {} -- {x1, y1, x2, y2, mode} of its options
 local VPN_MODES = {
-    {"auto", "Automatic", "Direct; through WARP if nothing connects."},
-    {"on", "On", "All the app goes through WARP."},
-    {"off", "Off", "Never through WARP."},
+    {"auto", "Automatic", "Direct; WARP if it fails"},
+    {"on", "On", "Everything through WARP"},
+    {"off", "Off", "Never through WARP"},
 }
 
 local function send(action) mp.commandv("script-message", "canalpeer", action) end
@@ -123,7 +123,7 @@ local function panel(ass, w, h, s, top)
     end
     y = y + 44 * s
     line(ass, help, x, y, 19 * s, INK, false)
-    if vpn_inuse then line(ass, "In use now: through WARP", x, y + 30 * s, 19 * s, ACCENT, false) end
+    if vpn_inuse then line(ass, "Now through WARP", x, y + 30 * s, 19 * s, ACCENT, false) end
 end
 
 local LANGS = {

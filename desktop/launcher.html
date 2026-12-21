@@ -104,7 +104,7 @@ footer a { color: var(--muted); cursor: pointer; text-decoration: underline; }
 <div class="tag">P2P video player</div>
 <form id="f">
   <input id="link" autofocus spellcheck="false" autocomplete="off" placeholder="Content ID or acestream:// link">
-  <div id="error" class="error">That is not a content ID or acestream:// link.</div>
+  <div id="error" class="error">Invalid ID or link</div>
   <button type="submit">Watch</button>
 </form>
 {{if .Recent}}<section class="recent" id="recent">
@@ -124,12 +124,12 @@ footer a { color: var(--muted); cursor: pointer; text-decoration: underline; }
   <h2>Settings<button class="close" id="settingsclose" type="button" title="Close" aria-label="Close">✕</button></h2>
   <h3>VPN (WARP)</h3>
   <div class="opts" role="group" aria-label="VPN (WARP)">
-    <button type="button" class="opt{{if eq .Vpn "auto"}} on{{end}}" data-mode="auto" data-help="Direct; through WARP if nothing connects.">Automatic</button>
-    <button type="button" class="opt{{if eq .Vpn "on"}} on{{end}}" data-mode="on" data-help="All the app goes through WARP.">On</button>
-    <button type="button" class="opt{{if eq .Vpn "off"}} on{{end}}" data-mode="off" data-help="Never through WARP.">Off</button>
+    <button type="button" class="opt{{if eq .Vpn "auto"}} on{{end}}" data-mode="auto" data-help="Direct; WARP if it fails">Automatic</button>
+    <button type="button" class="opt{{if eq .Vpn "on"}} on{{end}}" data-mode="on" data-help="Everything through WARP">On</button>
+    <button type="button" class="opt{{if eq .Vpn "off"}} on{{end}}" data-mode="off" data-help="Never through WARP">Off</button>
   </div>
   <div class="help" id="vpnhelp"></div>
-  {{if .VpnInUse}}<div class="inuse" id="inuse">In use now: through WARP</div>{{end}}
+  {{if .VpnInUse}}<div class="inuse" id="inuse">Now through WARP</div>{{end}}
   <h3>Upload speed</h3>
   <div class="upload">
     <input type="range" min="0" max="5" step="1" value="{{.UploadIndex}}" id="upload" aria-label="Upload speed">
@@ -137,8 +137,8 @@ footer a { color: var(--muted); cursor: pointer; text-decoration: underline; }
   </div>
   <h3>Engine for other apps</h3>
   <div class="opts" role="group" aria-label="Engine for other apps">
-    <button type="button" class="opt{{if not .Engine}} on{{end}}" data-engine="off" data-help="Only CanalPeer plays the channels.">Off</button>
-    <button type="button" class="opt{{if .Engine}} on{{end}}" data-engine="on" data-help="Other apps on this computer, like list players, can play AceStream channels through CanalPeer at 127.0.0.1:6878 while CanalPeer is open.">On</button>
+    <button type="button" class="opt{{if not .Engine}} on{{end}}" data-engine="off" data-help="Only CanalPeer plays channels">Off</button>
+    <button type="button" class="opt{{if .Engine}} on{{end}}" data-engine="on" data-help="Other apps play AceStream through 127.0.0.1:6878 while CanalPeer is open">On</button>
   </div>
   <div class="help" id="enginehelp"></div>
   <div class="busy" id="enginebusy" role="status">{{.EngineNote}}</div>

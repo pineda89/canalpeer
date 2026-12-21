@@ -98,7 +98,7 @@ func app() int {
 			return
 		}
 		if !canUpdate || applyFailed(data, v) {
-			up.set(offer{fmt.Sprintf("CanalPeer %s is available — press U to download", v), urls[0], v})
+			up.set(offer{fmt.Sprintf("CanalPeer %s available · U to download", v), urls[0], v})
 			return
 		}
 		s, err := prepareUpdate(v, urls, sig, filepath.Join(data, "update", "next"), runtime.GOOS)

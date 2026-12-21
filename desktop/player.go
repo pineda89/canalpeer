@@ -13,22 +13,21 @@ import (
 
 // The same copy as the Android app's strings.xml: change both together.
 const (
-	txtIdle         = "Open an acestream:// link from your browser,\nor press Ctrl+V / ⌘V to paste one."
+	txtIdle         = "Open an acestream:// link or paste one (Ctrl+V / ⌘V)"
 	txtResolving    = "Finding the channel…"
 	txtSearching    = "Looking for peers… (%d connected)"
 	txtLoading      = "Loading…"
 	txtReconnecting = "Reconnecting… (%d connected)"
-	txtPaused       = "Paused · press Space to resume"
-	txtNotFound     = "This channel does not exist or is no longer broadcasting."
-	txtNoNetwork    = "No internet connection."
-	txtNoPeers      = "Nobody is broadcasting this channel right now."
-	txtNoSpace      = "Not enough free disk space to play this movie."
-	txtBadLink      = "This link is not valid."
-	txtPressBack    = "Press Esc to go back, or open another link."
+	txtPaused       = "Paused"
+	txtNotFound     = "Channel unavailable"
+	txtNoNetwork    = "No internet connection"
+	txtNoPeers      = "Not broadcasting"
+	txtNoSpace      = "Not enough free space"
+	txtBadLink      = "Invalid link"
 	txtInfo         = "%d connected · %d cuts · %d s buffered · v%s"
 	txtLive         = "Live"
 	txtBehind       = "−%d s"
-	txtVpnFailed    = "WARP could not connect. Try Automatic or Off in Settings."
+	txtVpnFailed    = "WARP not connecting"
 	txtViaWarp      = " · via WARP"
 	txtUpload       = " · ↑ %.1f Mbps"
 )
@@ -215,7 +214,7 @@ func (p *player) switchTo(link string) {
 }
 
 func (p *player) fail(text string) {
-	p.failed = text + "\n\n" + txtPressBack
+	p.failed = text
 	p.m.showText(p.failed, 1500)
 }
 
@@ -283,7 +282,6 @@ func (p *player) render() {
 		default:
 			text = txtNoNetwork
 		}
-		text += "\n\n" + txtPressBack
 	case OverlayResolving:
 		text = txtResolving
 	case OverlaySearching:

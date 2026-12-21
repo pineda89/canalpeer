@@ -86,8 +86,9 @@ func fakeLive(local map[string]ace.Descriptor, peers map[byte]int) liveDeps {
 			d, ok := local[id]
 			return d, ok
 		},
-		queue:  func(string) {},
-		budget: 5 * time.Second,
+		queue:   func(string) {},
+		budget:  5 * time.Second,
+		request: liveRequest,
 	}
 }
 
@@ -389,5 +390,33 @@ func TestLiveState(t *testing.T) {
 		if c.name == "waiting" && r.Waiting != 12 {
 			t.Errorf("waiting %d", r.Waiting)
 		}
+	}
+}
+
+// A tracker that hangs costs one request's timeout, not the whole budget: the
+// first liveConcurrency trackers hang, the next one answers.
+func TestLiveHangingTrackerTimesOutAlone(t *testing.T) {
+	var trackers []string
+	for i := range liveConcurrency {
+		trackers = append(trackers, fmt.Sprintf("udp://hang%d/announce", i))
+	}
+	trackers = append(trackers, "udp://ok/announce")
+	dir := listsDir(t, m3u("A="+cid(1)))
+	d := fakeLive(map[string]ace.Descriptor{cid(1): desc(1, trackers...)}, nil)
+	d.budget, d.request = 2*time.Second, 100*time.Millisecond
+	d.scrape = func(ctx context.Context, tr string, hs [][20]byte) ([]int, error) {
+		if tr == "udp://ok/announce" {
+			return []int{6}, nil
+		}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	start := time.Now()
+	r := runLive(t, dir, d)
+	if len(r.Channels) != 1 || r.Channels[0].Peers != 6 {
+		t.Fatalf("%+v", r)
+	}
+	if time.Since(start) > time.Second {
+		t.Fatalf("took %v", time.Since(start))
 	}
 }

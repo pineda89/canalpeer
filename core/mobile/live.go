@@ -18,6 +18,7 @@ import (
 
 const (
 	liveBudget      = 20 * time.Second // how long Live may block
+	liveRequest     = 4 * time.Second  // one scrape or announce, so a hanging tracker leaves budget for the rest
 	livePace        = 3 * time.Second  // background resolution: one id at most this often
 	liveConcurrency = 4                // trackers scraped, or channels announced, at once
 	announceWant    = 200
@@ -30,6 +31,7 @@ type liveDeps struct {
 	local    func(id string) (ace.Descriptor, bool)
 	queue    func(id string)
 	budget   time.Duration
+	request  time.Duration
 }
 
 // bgCacheDir is the cacheDir of the latest Live call: the apps always pass
@@ -56,9 +58,10 @@ func liveDefaults(cacheDir string) liveDeps {
 			peers, err := ace.Announce(ctx, route.Dialer(), tracker, hash, ace.NewPeerID(), 0, announceWant)
 			return len(peers), err
 		},
-		local:  func(id string) (ace.Descriptor, bool) { return rc.local(idx, id) },
-		queue:  bg.add,
-		budget: liveBudget,
+		local:   func(id string) (ace.Descriptor, bool) { return rc.local(idx, id) },
+		queue:   bg.add,
+		budget:  liveBudget,
+		request: liveRequest,
 	}
 }
 
@@ -117,7 +120,9 @@ func live(dataDir string, deps liveDeps) string {
 		for j, i := range idx {
 			hashes[j] = chans[i].d.InfoHash
 		}
-		counts, err := deps.scrape(ctx, trackers[n], hashes)
+		rctx, rcancel := context.WithTimeout(ctx, deps.request)
+		defer rcancel()
+		counts, err := deps.scrape(rctx, trackers[n], hashes)
 		if err != nil || len(counts) != len(idx) {
 			return
 		}
@@ -151,7 +156,9 @@ func live(dataDir string, deps liveDeps) string {
 	}
 	parallel(ctx, len(announceTo), func(n int) {
 		for _, i := range byAnnounce[announceTo[n]] {
-			count, err := deps.announce(ctx, announceTo[n], chans[i].d.InfoHash)
+			rctx, rcancel := context.WithTimeout(ctx, deps.request)
+			count, err := deps.announce(rctx, announceTo[n], chans[i].d.InfoHash)
+			rcancel()
 			if err != nil {
 				return
 			}

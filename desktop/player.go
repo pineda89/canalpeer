@@ -204,6 +204,7 @@ func (p *player) switchTo(link string) {
 	// A track picked at runtime outlives loadfile, which keeps it across the
 	// reloads of one channel; the next channel starts on its own default.
 	p.m.command("set", "aid", "auto")
+	p.m.command("set", "sid", "no") // subtitles start off on every channel
 	if p.s != nil {
 		p.s.Stop()
 		p.s = nil

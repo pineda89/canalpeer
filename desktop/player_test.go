@@ -422,17 +422,17 @@ func TestNoSpaceSaysSo(t *testing.T) {
 	}
 }
 
-// Every channel or movie starts on its own default audio track.
+// Every channel or movie starts on its own default audio track, subtitles off.
 func TestNewLinkStartsOnDefaultAudio(t *testing.T) {
 	r := newRig(t)
 	r.tick()
-	if r.ctl.count("set", "aid") != 1 {
+	if r.ctl.count("set", "aid") != 1 || r.ctl.count("set", "sid") != 1 {
 		t.Fatalf("cmds %v", r.ctl.cmds)
 	}
 	r.p.play("acestream://0000000000000000000000000000000000000009")
 	r.tick()
-	if r.ctl.count("set", "aid") != 2 {
-		t.Fatalf("second link kept the last channel's track: %v", r.ctl.cmds)
+	if r.ctl.count("set", "aid") != 2 || r.ctl.count("set", "sid") != 2 {
+		t.Fatalf("second link kept the last channel's tracks: %v", r.ctl.cmds)
 	}
 }
 

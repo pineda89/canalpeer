@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -268,7 +269,7 @@ func TestOfflineResolveNeverAsksSite(t *testing.T) {
 	if err != nil || d.InfoHash != want.InfoHash || direct != 1 {
 		t.Fatalf("%+v %v direct=%d", d, err, direct)
 	}
-	if _, err := os.Stat(filepath.Join(rc.cacheDir, "descriptors", testID+".json")); err != nil {
+	if _, err := os.Stat(filepath.Join(rc.cacheDir, "descriptors", "lists", testID+".json")); err != nil {
 		t.Fatal("not kept: ", err)
 	}
 	if _, err := rc.offline(context.Background(), testID); err != nil || direct != 1 {
@@ -712,5 +713,37 @@ func TestArchiveDecodedOncePerCopy(t *testing.T) {
 	rc.local(otherID)
 	if n := archiveDecodes.Load() - before; n != 2 {
 		t.Fatalf("new copy not reloaded: %d decodes", n)
+	}
+}
+
+func TestBackgroundResolvedNeverReportedButPlayable(t *testing.T) {
+	all := gz(t, batch{Items: []entry{{Seq: 1, CID: otherID, Desc: desc(9, "udp://t/announce")}}, Next: 1})
+	var asked []string
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		if r.URL.Path == "/api/descriptors" {
+			w.Header().Set("Content-Encoding", "gzip")
+			w.Write(all)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer site.Close()
+	want := desc(7, "udp://t/announce")
+	direct := 0
+	rc := resolveChain{cacheDir: t.TempDir(), site: site.URL, client: site.Client(), hedge: time.Millisecond,
+		direct: func(context.Context, string) (ace.Descriptor, error) { direct++; return want, nil }}
+	ctx := context.Background()
+	if _, err := rc.offline(ctx, testID); err != nil {
+		t.Fatal(err)
+	}
+	if err := rc.sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(asked, []string{"/api/descriptors"}) {
+		t.Fatalf("sync asked %q", asked)
+	}
+	if d, err := rc.resolve(ctx, testID); err != nil || d.InfoHash != want.InfoHash || direct != 1 {
+		t.Fatalf("playback: %+v %v direct=%d", d, err, direct)
 	}
 }

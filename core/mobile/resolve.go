@@ -122,7 +122,7 @@ func (rc resolveChain) fromCache(id string) (ace.Descriptor, bool) {
 		return ace.Descriptor{}, false
 	}
 	dir := filepath.Join(rc.cacheDir, "descriptors")
-	for _, p := range []string{filepath.Join(dir, id+".json"), filepath.Join(dir, "movies", id+".json")} {
+	for _, p := range []string{filepath.Join(dir, id+".json"), filepath.Join(dir, "movies", id+".json"), filepath.Join(dir, "lists", id+".json")} {
 		if b, err := os.ReadFile(p); err == nil {
 			var d ace.Descriptor
 			if json.Unmarshal(b, &d) == nil && usable(d) {
@@ -159,8 +159,10 @@ func (rc resolveChain) offline(ctx context.Context, id string) (ace.Descriptor, 
 		return ace.Descriptor{}, fmt.Errorf("%w: %s is not in the channel archive", ace.ErrNotFound, id)
 	}
 	d, err := rc.direct(ctx, id)
-	if err == nil {
-		rc.keepFound(id, d)
+	if err == nil && rc.cacheDir != "" {
+		// Not in descriptors/ itself: sync reports those ids to the site, and
+		// the user's list ids never go to our server from the background.
+		keep(filepath.Join(rc.cacheDir, "descriptors", "lists", id+".json"), d)
 	}
 	return d, err
 }

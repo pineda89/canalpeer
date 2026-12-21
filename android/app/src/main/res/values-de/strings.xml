@@ -104,4 +104,19 @@
     <string name="engine_notif">CanalPeer-Engine an: andere Apps können Kanäle darüber abspielen</string>
     <string name="engine_turn_off">Ausschalten</string>
     <string name="engine_port_busy">Port 6878 ist belegt: Schließe zuerst Ace Stream.</string>
+
+    <!-- The guide (lists) -->
+    <string name="guide_open_link">Link öffnen</string>
+    <string name="guide_live">Live</string>
+    <string name="guide_search">Suchen</string>
+    <string name="guide_manage">Listen verwalten</string>
+    <string name="guide_pick">Wähle einen Sender und drücke OK</string>
+    <string name="guide_peers">%d Peers</string>
+    <string name="live_count">Live · %d mit Zuschauern</string>
+    <string name="live_waiting">Suche %d Sender…</string>
+    <string name="live_no_data">Keine Daten von den Trackern</string>
+    <string name="live_none">Gerade schaut niemand deine Sender</string>
+    <string name="group_none">Andere</string>
+    <string name="search_hint">Sendername</string>
+    <string name="search_none">Nichts gefunden</string>
 </resources>

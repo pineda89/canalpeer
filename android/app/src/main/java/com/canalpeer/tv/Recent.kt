@@ -41,3 +41,11 @@ fun shortId(id: String): String = if (id.length <= 8) id else id.take(4) + "…"
 // Where the core keeps the list: persistent, and out of Android's cloud backup,
 // so it never leaves the device (the cache dir could be wiped by the system).
 fun Context.historyDir(): String = noBackupFilesDir.absolutePath
+
+fun Context.agoText(a: Ago): String = when (a) {
+    Ago.Now -> getString(R.string.recent_now)
+    is Ago.Minutes -> getString(R.string.recent_minutes, a.n)
+    is Ago.Hours -> getString(R.string.recent_hours, a.n)
+    Ago.Yesterday -> getString(R.string.recent_yesterday)
+    is Ago.Days -> getString(R.string.recent_days, a.n)
+}

@@ -104,4 +104,19 @@
     <string name="engine_notif">Moteur CanalPeer actif : d\'autres applis peuvent lire des chaînes via lui</string>
     <string name="engine_turn_off">Désactiver</string>
     <string name="engine_port_busy">Le port 6878 est utilisé : fermez d\'abord Ace Stream.</string>
+
+    <!-- The guide (lists) -->
+    <string name="guide_open_link">Ouvrir un lien</string>
+    <string name="guide_live">En direct</string>
+    <string name="guide_search">Rechercher</string>
+    <string name="guide_manage">Gérer les listes</string>
+    <string name="guide_pick">Choisissez une chaîne et appuyez sur OK</string>
+    <string name="guide_peers">%d peers</string>
+    <string name="live_count">En direct · %d avec des spectateurs</string>
+    <string name="live_waiting">Recherche de %d chaînes…</string>
+    <string name="live_no_data">Aucune donnée des trackers</string>
+    <string name="live_none">Personne ne regarde vos chaînes en ce moment</string>
+    <string name="group_none">Autres</string>
+    <string name="search_hint">Nom de la chaîne</string>
+    <string name="search_none">Aucun résultat</string>
 </resources>

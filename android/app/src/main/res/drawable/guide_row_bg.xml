@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tree row: filled while its channels are the ones on screen. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_activated="true">
+        <shape><corners android:radius="6dp" /><solid android:color="#405fb8a0" /></shape>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>

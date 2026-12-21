@@ -105,4 +105,19 @@
     <string name="engine_notif">CanalPeer engine on: other apps can play channels through it</string>
     <string name="engine_turn_off">Turn off</string>
     <string name="engine_port_busy">Port 6878 is in use: close Ace Stream first.</string>
+
+    <!-- The guide (lists) -->
+    <string name="guide_open_link">Open link</string>
+    <string name="guide_live">Live</string>
+    <string name="guide_search">Search</string>
+    <string name="guide_manage">Manage lists</string>
+    <string name="guide_pick">Pick a channel and press OK</string>
+    <string name="guide_peers">%d peers</string>
+    <string name="live_count">Live · %d with viewers</string>
+    <string name="live_waiting">Looking up %d channels…</string>
+    <string name="live_no_data">No data from the trackers</string>
+    <string name="live_none">Nobody is watching your channels right now</string>
+    <string name="group_none">Other</string>
+    <string name="search_hint">Channel name</string>
+    <string name="search_none">Nothing found</string>
 </resources>

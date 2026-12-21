@@ -6,9 +6,10 @@ import SwiftUI
 private let seekStepMs: Int64 = 5_000
 private let liveMs: Int64 = 13_000 // the core never jumps nearer than ~12 s to the edge
 
+/// Full screen over the guide's video: controls, Canales back to the guide, ✕ stops.
 struct PlayerScreen: View {
-    let id: String
-    @StateObject private var model = PlayerModel()
+    @ObservedObject var model: PlayerModel
+    let onChannels: () -> Void
     @State private var controls = true
     @State private var info = false
     @State private var landscape = false
@@ -18,17 +19,13 @@ struct PlayerScreen: View {
     @State private var sentTo: TV?
     @State private var scrub: Double? // the movie bar while a finger moves it
     @State private var hideTask: Task<Void, Never>?
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
-            if let tv = sentTo {
-                PlayingOn(tv: tv) { dismiss() }
+            Color.clear.ignoresSafeArea() // the guide's video is under this layer
+            if let tv = model.sentTo {
+                PlayingOn(tv: tv) { model.sentTo = nil }
             } else {
-                // A UIKit view takes the touches before SwiftUI sees them: taps go to the screen.
-                VideoView(player: model.vlc).ignoresSafeArea().allowsHitTesting(false)
                 if let message {
                     Text(message).font(.outfit(.body)).multilineTextAlignment(.center)
                         .padding(.horizontal, 18).padding(.vertical, 12)
@@ -38,6 +35,15 @@ struct PlayerScreen: View {
                         .padding(24)
                 }
                 if controls { controlsLayer.transition(.opacity) }
+                else if let toast = model.toast { // a zap's "n/N · Name"
+                    VStack {
+                        Text(toast).font(.outfit(.callout, .semibold)).foregroundStyle(Color.accent)
+                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .background(Color.panel.opacity(0.9), in: Capsule())
+                        Spacer()
+                    }
+                    .padding(.top, 24).allowsHitTesting(false)
+                }
             }
         }
         .contentShape(Rectangle())
@@ -52,11 +58,11 @@ struct PlayerScreen: View {
             }
         }
         .sheet(isPresented: $sending) {
-            SendSheet(id: id) { tv in
+            SendSheet(id: model.current ?? "") { tv in
                 // The TV took the channel: this phone's player stops and says where it went.
                 sending = false
+                model.sentTo = tv
                 model.stop()
-                sentTo = tv
             }
         }
         .confirmationDialog(t("audio_track"), isPresented: $audio, titleVisibility: .visible) {
@@ -64,21 +70,8 @@ struct PlayerScreen: View {
                 Button(track.name) { model.chooseAudio(track.id) }
             }
         }
-        .onAppear {
-            UIApplication.shared.isIdleTimerDisabled = true
-            model.start(id)
-            show(true)
-        }
-        .onDisappear {
-            UIApplication.shared.isIdleTimerDisabled = false
-            model.stop()
-            if landscape { rotate(false) }
-        }
-        // Leaving the app ends the stream: nothing downloads or uploads in the background.
-        .onChange(of: scenePhase) { phase in
-            if phase == .background { dismiss() }
-        }
-        .onChange(of: model.ended) { if $0 { dismiss() } } // the movie ended
+        .onAppear { show(true) }
+        .onDisappear { if landscape { rotate(false) } }
     }
 
     // Paused with the controls up, Play is right there: the message would hide it.
@@ -100,7 +93,12 @@ struct PlayerScreen: View {
             }
             VStack(spacing: 8) {
                 HStack(spacing: 0) {
-                    button("xmark", t("stop")) { dismiss() }
+                    button("xmark", t("stop")) { model.stop() }
+                    Button(action: onChannels) {
+                        Label(t("guide_channels"), systemImage: "list.bullet").font(.outfit(.callout, .semibold))
+                            .padding(.horizontal, 12).frame(height: 56)
+                    }
+                    .foregroundStyle(Color.ink)
                     Spacer()
                     if let toast = model.toast { Text(toast).font(.outfit(.callout, .semibold)).foregroundStyle(Color.accent) }
                     Spacer()
@@ -216,8 +214,9 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     @Published var paused = false
     @Published var toast: String?
     @Published var audioTracks: [AudioTrack] = []
+    @Published private(set) var current: String? // the channel playing; nil once stopped
+    @Published var sentTo: TV? // a TV took the channel: full screen says which
 
-    private var id = ""
     private var session: MobileSession?
     private var timer: Timer?
     private var opened = false
@@ -231,8 +230,30 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     private var audioChoice: Int32? // kept across reopens, which reset the player's own
     private var toastTask: Task<Void, Never>?
 
+    /// Plays id in place of whatever played: same player, same drawable.
     func start(_ id: String) {
-        self.id = id
+        if id != current { // what the last channel showed says nothing of this one
+            audioChoice = nil
+            audioTracks = []
+        }
+        stop()
+        opened = false
+        everReady = false
+        stalledAt = nil
+        cutCounted = false
+        seeking = false
+        lastTime = -1
+        shownMs = 0
+        cuts = 0
+        peers = 0
+        paused = false
+        ended = false
+        vod = false
+        positionMs = 0
+        durationMs = 0
+        sentTo = nil
+        overlay = t("resolving")
+        current = id
         let o = MobileOptions()
         o.contentID = id
         o.cacheDir = cacheDir
@@ -259,20 +280,12 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         session?.stop()
         session = nil
         openedAt += 1
+        current = nil
     }
 
     // What the last session showed and how it cut say nothing of the next one.
     func restart() {
-        stop()
-        opened = false
-        everReady = false
-        stalledAt = nil
-        lastTime = -1
-        shownMs = 0
-        cuts = 0
-        paused = false
-        overlay = t("resolving")
-        start(id)
+        if let id = current { start(id) }
     }
 
     // Pausing keeps downloading into the core's queue, so resuming leaves a bigger buffer.
@@ -423,7 +436,7 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         }
     }
 
-    private func say(_ text: String) {
+    func say(_ text: String) {
         toast = text
         toastTask?.cancel()
         toastTask = Task { @MainActor in

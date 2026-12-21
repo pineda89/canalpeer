@@ -5,13 +5,16 @@ import SwiftUI
 /// walked by levels. Landscape or iPad: the TV's tree | channels | mini and details.
 struct GuideView: View {
     @StateObject private var model = GuideModel()
+    @StateObject private var player = PlayerModel() // one player and one VideoView for the whole app
+    @State private var full = false
+    @State private var focus = false // Canales: scroll the pane to the playing channel once its rows are in
     @State private var node: GuideNode = .openLink
     @State private var rows: [ListChannel] = [] // the pane's, except Live's (the poll's)
+    @State private var rowsFor: GuideNode? // the node rows were loaded for
     @State private var selected: String? // the channel shown in the details column
     @State private var expanded = Set<String>()
     @State private var query = ""
     @State private var tick = 0 // the player closed: Recientes may have changed
-    @State private var playing: String?
     @State private var settings = false
     @State private var manage = false
     @State private var update: Update?
@@ -34,6 +37,28 @@ struct GuideView: View {
             Color.bg.ignoresSafeArea()
             if portrait { phone } else { wide }
         }
+        // The video moves between the slots and full screen but is never re-created: a new drawable could cut the stream.
+        .overlayPreferenceValue(VideoSlot.self) { slot in
+            GeometryReader { g in
+                let r = full ? CGRect(origin: .zero, size: g.size) : slot.map { g[$0] } ?? .zero
+                ZStack {
+                    VideoView(player: player.vlc)
+                    if !full, let m = player.overlay {
+                        Text(m).font(.outfit(.caption)).foregroundStyle(Color.text).multilineTextAlignment(.center).padding(8)
+                    }
+                }
+                .frame(width: r.width, height: r.height)
+                .position(x: r.midX, y: r.midY)
+                .opacity(player.current == nil || r.isEmpty ? 0 : 1)
+                .allowsHitTesting(false)
+            }
+            .ignoresSafeArea()
+        }
+        .overlay {
+            if full {
+                PlayerScreen(model: player, onChannels: channels).simultaneousGesture(swipe)
+            }
+        }
         .overlay(alignment: .bottom) {
             if copied {
                 Text(t("recent_copied")).font(.outfit(.callout)).foregroundStyle(Color.text)
@@ -44,7 +69,10 @@ struct GuideView: View {
             }
         }
         .sheet(isPresented: $settings) {
-            SettingsView(inUse: MobileVpnInUse()) { MobileSetVpn($0, dataDir) }
+            SettingsView(inUse: MobileVpnInUse()) {
+                MobileSetVpn($0, dataDir)
+                player.restart() // a new route: the session restarts
+            }
         }
         .sheet(isPresented: $manage) { ManageListsView(model: model) }
         .alert(t("whats_new", appVersion), isPresented: Binding(get: { notes != nil }, set: { if !$0 { notes = nil } })) {
@@ -55,33 +83,53 @@ struct GuideView: View {
         .onOpenURL { url in
             if let id = normalize(url.absoluteString) { watch(id) }
         }
-        .fullScreenCover(item: Binding(get: { playing.map(Channel.init) }, set: { playing = $0?.id }),
-                         onDismiss: { tick += 1 }) { ch in
-            PlayerScreen(id: ch.id)
-        }
         .task(id: Load(node: node, version: model.version, tick: tick)) {
-            let r = await model.channels(node)
-            if !Task.isCancelled { rows = r }
+            let n = node
+            let r = await model.channels(n)
+            if !Task.isCancelled {
+                rows = r
+                rowsFor = n
+            }
         }
         // Only here, never in the middle of a channel.
         .task {
             notes = notesToShow()
             await model.reload()
-            node = model.lists.isEmpty ? .openLink : .live
+            if node == .openLink { node = model.lists.isEmpty ? .openLink : .live } // unless a tab was tapped meanwhile
             async let u = newerVersion()
             await model.refreshStale()
             update = await u
         }
         .onAppear { if scenePhase == .active { model.startLive() } }
-        .onChange(of: scenePhase) { if $0 == .active { model.startLive() } else { model.stopLive() } }
+        .onChange(of: scenePhase) {
+            if $0 == .active { model.startLive() } else { model.stopLive() }
+            if $0 == .background { player.stop() } // nothing downloads or uploads in the background
+        }
+        .onChange(of: player.ended) { if $0 { player.stop() } } // the movie ended
+        .onChange(of: player.current) { UIApplication.shared.isIdleTimerDisabled = $0 != nil }
+        // Stopped (and not showing which TV took it): back to the guide.
+        .onChange(of: player.current == nil && player.sentTo == nil) {
+            guard $0 else { return }
+            full = false
+            tick += 1
+        }
+        // Turning the phone while a channel plays: full screen.
+        .onChange(of: portrait) { if !$0 && player.current != nil && UIDevice.current.userInterfaceIdiom == .phone { full = true } }
     }
 
     // MARK: portrait phone
 
     private var phone: some View {
         VStack(spacing: 0) {
-            OpenLinkView(compact: true, onWatch: watch)
-                .overlay(alignment: .topTrailing) { gear }
+            if player.current != nil {
+                Color.black.aspectRatio(16 / 9, contentMode: .fit).frame(maxWidth: .infinity)
+                    .anchorPreference(key: VideoSlot.self, value: .bounds) { $0 }
+                    .contentShape(Rectangle())
+                    .onTapGesture { full = true }
+            } else {
+                OpenLinkView(compact: true, onWatch: watch)
+                    .overlay(alignment: .topTrailing) { gear }
+            }
             tabs
             Divider().overlay(Color.line)
             switch node {
@@ -198,7 +246,7 @@ struct GuideView: View {
 
     private var shown: [ListChannel] {
         if node == .live, case let .rows(r) = model.live { return r }
-        return node == .live ? [] : rows
+        return node == .live || rowsFor != node ? [] : rows
     }
 
     private var channelPane: some View {
@@ -210,10 +258,15 @@ struct GuideView: View {
             case .search: searchField
             default: EmptyView()
             }
-            List {
-                ForEach(Array(shown.enumerated()), id: \.offset) { i, r in channelRow(i, r) }
+            ScrollViewReader { p in
+                List {
+                    ForEach(Array(shown.enumerated()), id: \.offset) { i, r in channelRow(i, r) }
+                }
+                .listStyle(.plain).scrollContentBackground(.hidden)
+                .onAppear { scrollToPlaying(p) }
+                .onChange(of: shown.count) { _ in scrollToPlaying(p) }
+                .onChange(of: focus) { _ in scrollToPlaying(p) }
             }
-            .listStyle(.plain).scrollContentBackground(.hidden)
             .overlay {
                 if shown.isEmpty, let e = emptyText {
                     Text(e).font(.outfit(.body)).foregroundStyle(Color.muted).multilineTextAlignment(.center).padding(24)
@@ -273,7 +326,7 @@ struct GuideView: View {
         .contentShape(Rectangle())
         .onTapGesture { play(i) }
         .onLongPressGesture { if node == .recent { copy(r.id) } }
-        .listRowBackground(!portrait && r.id == selected ? Color.accent.opacity(0.13) : Color.clear)
+        .listRowBackground(r.id == (portrait ? player.current : selected) ? Color.accent.opacity(0.13) : Color.clear)
         .listRowSeparatorTint(Color.line)
         .accessibilityAddTraits(.isButton)
         .swipeActions(edge: .trailing) {
@@ -294,18 +347,16 @@ struct GuideView: View {
         HStack(spacing: 0) {
             tree.frame(width: 220)
             Divider().overlay(Color.line)
-            switch node {
-            case .openLink:
-                ScrollView { OpenLinkView(onWatch: watch) }.scrollDismissesKeyboard(.interactively)
-            default:
-                Group {
-                    switch node {
-                    case .lists, .manage: listsLevel
-                    case let .list(id): groupsLevel(id)
-                    default: channelPane
-                    }
+            Group {
+                switch node {
+                case .openLink: ScrollView { OpenLinkView(onWatch: watch) }.scrollDismissesKeyboard(.interactively)
+                case .lists, .manage: listsLevel
+                case let .list(id): groupsLevel(id)
+                default: channelPane
                 }
-                .frame(maxWidth: .infinity)
+            }
+            .frame(maxWidth: .infinity)
+            if node != .openLink || player.current != nil {
                 Divider().overlay(Color.line)
                 details.frame(width: 220)
             }
@@ -349,7 +400,7 @@ struct GuideView: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    // The mini (the video comes in Task 12) and the selected channel's details.
+    // The mini (the video lies over it) and the selected channel's details.
     private var details: some View {
         let r = shown.first { $0.id == selected }
         return VStack(alignment: .leading, spacing: 8) {
@@ -358,6 +409,8 @@ struct GuideView: View {
                 if let r { LogoView(url: r.logo, name: name(r)) }
             }
             .aspectRatio(16 / 9, contentMode: .fit)
+            .anchorPreference(key: VideoSlot.self, value: .bounds) { $0 }
+            .onTapGesture { if player.current != nil { full = true } }
             if let r {
                 Text(name(r)).font(.outfit(.subheadline, .semibold)).foregroundStyle(Color.ink).lineLimit(2)
                 Text(info(r)).font(.outfit(.footnote)).foregroundStyle(Color.muted)
@@ -383,18 +436,70 @@ struct GuideView: View {
 
     // MARK: actions
 
+    // First tap loads the channel in place; a tap on the one playing goes full screen.
     private func play(_ i: Int) {
         let r = shown
         guard r.indices.contains(i) else { return }
-        model.playing = PlayContext(node: node, rows: r, index: i)
         selected = r[i].id
-        playing = r[i].id
+        if r[i].id == player.current { return full = true }
+        model.playing = PlayContext(node: node, rows: r, index: i)
+        player.start(r[i].id)
     }
 
     /// A link from outside or typed in Abrir enlace: no context to zap through.
     private func watch(_ id: String) {
         model.playing = nil
-        playing = id
+        selected = id
+        player.start(id)
+    }
+
+    // By position in the context, skipping copies of the playing channel (the core's rule).
+    private func zap(_ delta: Int) {
+        guard !player.vod, var ctx = model.playing,
+              let ids = try? String(decoding: JSONEncoder().encode(ctx.rows.map(\.id)), as: UTF8.self) else { return }
+        let i = MobileZapIndex(ids, ctx.index, delta)
+        guard ctx.rows.indices.contains(i) else { return }
+        ctx.index = i
+        model.playing = ctx
+        let r = ctx.rows[i]
+        selected = r.id
+        player.start(r.id)
+        player.say(t("zap_position", i + 1, ctx.rows.count, name(r)))
+    }
+
+    // Full screen: swipe up = next, down = previous (Android's rule); from the left edge = back to the guide.
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 20).onEnded { v in
+            let dx = v.translation.width, dy = v.translation.height
+            if abs(dy) > abs(dx) {
+                if abs(dy) >= 60 { zap(dy < 0 ? 1 : -1) }
+            } else if v.startLocation.x < 40 && dx >= 60 {
+                channels()
+            }
+        }
+    }
+
+    // Back to the guide on the playing channel, in the context it was chosen from.
+    private func channels() {
+        full = false
+        selected = player.current
+        guard let ctx = model.playing else { return }
+        switch ctx.node {
+        case let .search(q): query = q
+        case let .group(l, _): expanded.insert(l)
+        default: break
+        }
+        node = ctx.node
+        focus = true
+    }
+
+    private func scrollToPlaying(_ p: ScrollViewProxy) {
+        guard focus, let id = player.current else { return }
+        let s = shown
+        let ctx = model.playing.flatMap { s.indices.contains($0.index) && s[$0.index].id == id ? $0.index : nil }
+        guard let i = ctx ?? s.firstIndex(where: { $0.id == id }) else { return }
+        focus = false
+        p.scrollTo(i, anchor: .center)
     }
 
     // The whole link, to paste elsewhere (another device, a chat).
@@ -410,4 +515,10 @@ struct GuideView: View {
     private func label(_ list: String) -> String { model.lists.first { $0.id == list }?.label ?? "" }
     private func groupName(_ g: String) -> String { g.isEmpty ? t("group_none") : g }
     private func name(_ r: ListChannel) -> String { r.name.isEmpty ? t("recent_unnamed", shortId(r.id)) : r.name }
+}
+
+/// Where the video sits when not full screen: the portrait top slot or the wide layout's mini.
+private struct VideoSlot: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>?
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
 }

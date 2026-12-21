@@ -29,8 +29,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
-struct Channel: Identifiable { let id: String }
-
 let cacheDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].path
 
 /// Where the core keeps the played channels and WARP's account: persistent

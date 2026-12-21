@@ -187,8 +187,8 @@ func TestFetchUsesRoots(t *testing.T) {
 func TestShown(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://u:p@raw.githubusercontent.com/someone/lists/refs/heads/main/friends": "raw.githubusercontent.com/…/friends",
-		"https://lists.example.org/playlist.m3u":                         "lists.example.org/playlist.m3u",
-		"http://user:pw@192.168.1.5:8080/get.php?username=a&password=b": "192.168.1.5:8080/get.php",
+		"https://lists.example.org/playlist.m3u":                                      "lists.example.org/playlist.m3u",
+		"http://user:pw@192.168.1.5:8080/get.php?username=a&password=b":               "192.168.1.5:8080/get.php",
 		"https://h.com/":               "h.com/",
 		"https://h.com":                "h.com",
 		"https://h.com/get/tok3n#frag": "h.com/…/tok3n",

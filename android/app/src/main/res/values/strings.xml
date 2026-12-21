@@ -123,7 +123,7 @@
     <!-- Gestionar listas -->
     <string name="lists_count">My lists · %1$d of 20</string>
     <string name="lists_channels">%1$d channels · %2$d groups</string>
-    <string name="lists_unsupported">%d unsupported entries</string>
+    <string name="lists_unsupported">Unsupported entries: %d</string>
     <string name="lists_ok">Up to date · %s</string>
     <string name="lists_down">Down since %s</string>
     <string name="lists_never">Not downloaded · %s</string>

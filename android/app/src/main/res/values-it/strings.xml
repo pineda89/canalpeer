@@ -122,7 +122,7 @@
     <!-- Gestionar listas -->
     <string name="lists_count">Le mie liste · %1$d di 20</string>
     <string name="lists_channels">%1$d canali · %2$d gruppi</string>
-    <string name="lists_unsupported">%d voci non supportate</string>
+    <string name="lists_unsupported">Voci non supportate: %d</string>
     <string name="lists_ok">Aggiornata · %s</string>
     <string name="lists_down">Non raggiungibile da %s</string>
     <string name="lists_never">Non scaricata · %s</string>

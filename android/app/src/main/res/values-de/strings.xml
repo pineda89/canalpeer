@@ -122,7 +122,7 @@
     <!-- Gestionar listas -->
     <string name="lists_count">Meine Listen · %1$d von 20</string>
     <string name="lists_channels">%1$d Sender · %2$d Gruppen</string>
-    <string name="lists_unsupported">%d nicht unterstützte Einträge</string>
+    <string name="lists_unsupported">Nicht unterstützte Einträge: %d</string>
     <string name="lists_ok">Aktuell · %s</string>
     <string name="lists_down">Ausgefallen seit %s</string>
     <string name="lists_never">Nicht geladen · %s</string>

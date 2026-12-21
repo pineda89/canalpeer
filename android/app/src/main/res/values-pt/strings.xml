@@ -122,7 +122,7 @@
     <!-- Gestionar listas -->
     <string name="lists_count">As minhas listas · %1$d de 20</string>
     <string name="lists_channels">%1$d canais · %2$d grupos</string>
-    <string name="lists_unsupported">%d entradas não suportadas</string>
+    <string name="lists_unsupported">Entradas não suportadas: %d</string>
     <string name="lists_ok">Atualizada · %s</string>
     <string name="lists_down">Em baixo desde %s</string>
     <string name="lists_never">Não descarregada · %s</string>

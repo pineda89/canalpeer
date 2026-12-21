@@ -89,6 +89,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     private var load = 0 // the pane's latest request: older answers are dropped
     private var started = false
     private var onScreen = false
+    private var focusOnLoad: Node? = null // a pane chosen before the lists came: the tree cursor goes there once they do
     private var landing = false // opened on a pane still empty (Live before its first poll): land when rows come
     private val onLive: (LiveState, Map<String, Int>) -> Unit = ::liveUpdate
 
@@ -247,6 +248,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
 
     /** Gestionar listas with the add dialog open, its link field pre-filled. */
     fun showManage(prefill: String) {
+        if (!started) focusOnLoad = Node.Manage
         started = true // a reload still on its way must not move the guide back to the playing channel
         renderTree(focus = Node.Manage)
         show(Node.Manage, focus = true)
@@ -304,7 +306,8 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
                     landing = true
                     show(nav.selected, focus = true)
                 } else {
-                    renderTree()
+                    renderTree(focus = focusOnLoad)
+                    focusOnLoad = null
                     show(nav.selected, focus = false)
                 }
             }

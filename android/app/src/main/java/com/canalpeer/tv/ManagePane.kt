@@ -57,19 +57,22 @@ class ManagePane(private val activity: Activity, root: ViewGroup, private val on
     private var dialog: AlertDialog? = null
     private var urlField: EditText? = null
     private var saveButton: Button? = null
+    private var returnTo: Pair<String, Int>? = null // list id, button: where the remote goes after an action
+    private var saving = false // not a disabled button: the remote would lose its place on it
+
 
     fun render(l: List<ListInfo>) {
-        // A rebuild keeps the remote on the same button of the same list.
+        // A rebuild keeps the remote on the same button of the same list (an edited link gives it a new id).
         val f = cards.findFocus()
-        val focusedList = (f?.parent?.parent as? View)?.tag as? String
-        val focusedButton = f?.id
+        val back = returnTo ?: f?.let { (((it.parent?.parent as? View)?.tag as? String).orEmpty()) to it.id }
+        returnTo = null
         lists = l
         header.text = activity.getString(R.string.lists_count, l.size)
         refreshAll.visibility = if (l.isEmpty()) View.GONE else View.VISIBLE
         cards.removeAllViews()
         for (info in l) cards.addView(card(info))
-        if (f != null) {
-            val again = focusedList?.let { cards.findViewWithTag<View>(it) }?.findViewById<View>(focusedButton ?: View.NO_ID)
+        if (back != null) {
+            val again = cards.findViewWithTag<View>(back.first)?.findViewById<View>(back.second)
             (again ?: cards.getChildAt(0)?.findViewById(R.id.list_refresh) ?: add).requestFocus()
         }
     }
@@ -92,7 +95,7 @@ class ManagePane(private val activity: Activity, root: ViewGroup, private val on
         }
         status.setTextColor(activity.getColor(if (s is ListStatus.Fine || l.id in busy) R.color.accent else R.color.err))
         v.findViewById<TextView>(R.id.list_details).text = buildList {
-            add(l.shown)
+            if (l.label != l.shown) add(l.shown) // a list without a name is already labelled by it
             if (l.unsupported > 0) add(activity.getString(R.string.lists_unsupported, l.unsupported))
             for ((shown, err) in l.broken) add(activity.getString(R.string.lists_nested_failed, shown, activity.errLine(err)))
         }.joinToString("\n")
@@ -135,6 +138,7 @@ class ManagePane(private val activity: Activity, root: ViewGroup, private val on
             .setTitle(activity.getString(R.string.lists_delete_title, l.label))
             .setPositiveButton(R.string.lists_delete) { _, _ ->
                 thread {
+                    returnTo = l.id to R.id.list_delete // gone: the first list instead
                     try {
                         Mobile.listsRemove(dir, l.id)
                     } catch (e: Exception) { // already gone
@@ -210,21 +214,23 @@ class ManagePane(private val activity: Activity, root: ViewGroup, private val on
     }
 
     private fun save(d: AlertDialog, original: ListInfo?, name: EditText, url: EditText, error: TextView) {
-        val save = d.getButton(DialogInterface.BUTTON_POSITIVE)
+        if (saving) return
+        saving = true
         val u = url.text.toString().trim()
         val n = name.text.toString().trim()
-        save.isEnabled = false
         error.visibility = View.GONE
         thread {
+            var saved: ListInfo? = null
             val err = try {
-                if (original == null) Mobile.listsAdd(dir, u, n) else Mobile.listsEdit(dir, original.id, u, n)
+                saved = parseInfo(if (original == null) Mobile.listsAdd(dir, u, n) else Mobile.listsEdit(dir, original.id, u, n))
                 null
             } catch (e: Exception) {
                 e.message.orEmpty()
             }
             main.post {
-                save.isEnabled = true
+                saving = false
                 if (err == null) {
+                    returnTo = if (original == null) null else saved?.let { it.id to R.id.list_edit }
                     d.dismiss()
                     onChanged()
                 } else {

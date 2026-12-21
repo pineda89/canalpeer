@@ -15,6 +15,7 @@ struct PlayerScreen: View {
     @State private var landscape = false
     @State private var settings = false
     @State private var audio = false
+    @State private var subtitles = false
     @State private var sending = false
     @State private var sentTo: TV?
     @State private var scrub: Double? // the movie bar while a finger moves it
@@ -70,6 +71,11 @@ struct PlayerScreen: View {
                 Button(track.name) { model.chooseAudio(track.id) }
             }
         }
+        .confirmationDialog(t("subtitles"), isPresented: $subtitles, titleVisibility: .visible) {
+            ForEach([AudioTrack(id: -1, name: t("subtitles_off"))] + model.subtitleTracks) { track in
+                Button((track.id == model.subtitleChoice ? "✓ " : "") + track.name) { model.chooseSubtitles(track.id) }
+            }
+        }
         .onAppear { show(true) }
         .onDisappear { if landscape { rotate(false) } }
     }
@@ -104,6 +110,7 @@ struct PlayerScreen: View {
                     Spacer()
                     // Live channels and movies alike: shown once there is a choice to make.
                     if model.audioTracks.count > 1 { button("waveform", t("audio_track")) { audio = true } }
+                    if !model.subtitleTracks.isEmpty { button("captions.bubble", t("subtitles")) { subtitles = true } }
                     button("tv", t("send_to_tv")) { sending = true }
                     button(info ? "info.circle.fill" : "info.circle", t("info_button")) { info.toggle() }
                     button("gearshape", t("settings")) { settings = true }
@@ -214,6 +221,8 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     @Published var paused = false
     @Published var toast: String?
     @Published var audioTracks: [AudioTrack] = []
+    @Published var subtitleTracks: [AudioTrack] = []
+    @Published private(set) var subtitleChoice: Int32 = -1 // -1 is off; kept across reopens, like audioChoice
     @Published private(set) var current: String? // the channel playing; nil once stopped
     @Published var sentTo: TV? // a TV took the channel: full screen says which
 
@@ -235,6 +244,8 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         if id != current { // what the last channel showed says nothing of this one
             audioChoice = nil
             audioTracks = []
+            subtitleChoice = -1
+            subtitleTracks = []
         }
         stop()
         opened = false
@@ -317,6 +328,11 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         vlc.currentAudioTrackIndex = id
     }
 
+    func chooseSubtitles(_ id: Int32) {
+        subtitleChoice = id
+        vlc.currentVideoSubTitleIndex = id
+    }
+
     private func poll() {
         guard let s = session, let st = s.status() else { return }
         peers = st.peers
@@ -366,6 +382,7 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
             cuts += 1
         }
         audio()
+        subs()
         overlay = message(st, stalledMs)
     }
 
@@ -392,6 +409,17 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         if tracks != audioTracks { audioTracks = tracks }
         if let choice = audioChoice, vlc.currentAudioTrackIndex != choice, tracks.contains(where: { $0.id == choice }) {
             vlc.currentAudioTrackIndex = choice
+        }
+    }
+
+    // VLC lists DVB bitmaps, each teletext page and closed captions; off unless chosen.
+    private func subs() {
+        let ids = vlc.videoSubTitlesIndexes as? [NSNumber] ?? []
+        let names = vlc.videoSubTitlesNames as? [String] ?? []
+        let tracks = zip(ids, names).filter { $0.0.int32Value >= 0 }.map { AudioTrack(id: $0.0.int32Value, name: $0.1) }
+        if tracks != subtitleTracks { subtitleTracks = tracks }
+        if vlc.currentVideoSubTitleIndex != subtitleChoice, subtitleChoice < 0 || tracks.contains(where: { $0.id == subtitleChoice }) {
+            vlc.currentVideoSubTitleIndex = subtitleChoice
         }
     }
 

@@ -53,7 +53,12 @@ sealed interface LiveState {
 }
 
 fun parseLive(json: String): LiveState = try {
-    val o = JSONObject(json)
+    parseLive(JSONObject(json))
+} catch (e: Exception) {
+    LiveState.Nobody
+}
+
+fun parseLive(o: JSONObject): LiveState = try {
     when (o.optString("state")) {
         "rows" -> LiveState.Rows(parseChannels(o.optJSONArray("channels")?.toString() ?: "[]"))
         "waiting" -> LiveState.Waiting(o.optInt("waiting"))
@@ -66,7 +71,13 @@ fun parseLive(json: String): LiveState = try {
 
 /** Every checked channel's peers: absent = never checked, 0 = nobody. */
 fun parsePeers(json: String): Map<String, Int> = try {
-    val o = JSONObject(json).optJSONObject("peers") ?: JSONObject()
+    parsePeers(JSONObject(json))
+} catch (e: Exception) {
+    emptyMap()
+}
+
+fun parsePeers(live: JSONObject): Map<String, Int> = try {
+    val o = live.optJSONObject("peers") ?: JSONObject()
     o.keys().asSequence().associateWith { o.getInt(it) }
 } catch (e: Exception) {
     emptyMap()

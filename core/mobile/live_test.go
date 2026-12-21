@@ -289,9 +289,8 @@ func TestOfflineInfohashNotSentToHosts(t *testing.T) {
 	one := desc(0, "udp://t/announce")
 	one.InfoHash = ih
 	rc.builtIn = gz(t, batch{Items: []entry{{Seq: 1, CID: otherID, Desc: one}}})
-	idx := rc.archiveIndex()
 	for _, key := range []string{id, otherID} {
-		if d, ok := rc.local(idx, key); !ok || d.InfoHash != ih {
+		if d, ok := rc.local(key); !ok || d.InfoHash != ih {
 			t.Fatalf("local %s: %+v %v", key, d, ok)
 		}
 	}
@@ -659,5 +658,59 @@ func TestLiveUncheckableNotRetriedEachPoll(t *testing.T) {
 	cacheFor(dir).refreshing.Wait()
 	if looked.Load() != 2 {
 		t.Fatalf("resolved id not checked: %d", looked.Load())
+	}
+}
+
+// Due times scattered over 25 min bunch into few refreshes, not one a poll.
+func TestLiveScatteredChecksBunch(t *testing.T) {
+	var pairs []string
+	local := map[string]ace.Descriptor{}
+	counts := map[string]peerCount{}
+	clock := time.Unix(1_800_000_000, 0)
+	for i := 1; i <= 25; i++ {
+		pairs = append(pairs, fmt.Sprintf("C%d=%s", i, cid(i)))
+		local[cid(i)] = desc(byte(i), "udp://t/announce")
+		counts[cid(i)] = peerCount{Peers: 1, At: clock.Add(-time.Duration(i) * time.Minute).Unix()}
+	}
+	dir := listsDir(t, m3u(pairs...))
+	writeCounts(t, dir, counts)
+	d := fakeLive(local, map[byte]int{})
+	d.now = func() time.Time { return clock }
+	var refreshes atomic.Int32
+	scrape := d.scrape
+	d.scrape = func(ctx context.Context, tr string, hs [][20]byte) ([]int, error) {
+		refreshes.Add(1)
+		return scrape(ctx, tr, hs)
+	}
+	for range 120 { // two hours of 60 s polls
+		readLive(t, dir, d)
+		cacheFor(dir).refreshing.Wait()
+		clock = clock.Add(time.Minute)
+	}
+	// Without bunching this is one refresh a minute for the first 25.
+	if n := refreshes.Load(); n > 2*120/15 {
+		t.Fatalf("%d refreshes in 120 polls", n)
+	}
+}
+
+func TestArchiveDecodedOncePerCopy(t *testing.T) {
+	dir := t.TempDir()
+	copy := filepath.Join(dir, "descriptors", "all.json.gz")
+	writeFile(copy, gz(t, batch{Items: []entry{{Seq: 1, CID: otherID, Desc: desc(9, "udp://t/announce")}}}))
+	rc := resolveChain{cacheDir: dir}
+	before := archiveDecodes.Load()
+	for range 3 {
+		if _, ok := rc.local(otherID); !ok {
+			t.Fatal("not found")
+		}
+	}
+	if n := archiveDecodes.Load() - before; n != 1 {
+		t.Fatalf("decoded %d times", n)
+	}
+	later := time.Now().Add(time.Minute)
+	os.Chtimes(copy, later, later) // a Sync wrote a new copy
+	rc.local(otherID)
+	if n := archiveDecodes.Load() - before; n != 2 {
+		t.Fatalf("new copy not reloaded: %d decodes", n)
 	}
 }

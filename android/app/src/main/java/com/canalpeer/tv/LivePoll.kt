@@ -5,13 +5,14 @@ import android.os.Handler
 import android.os.Looper
 import kotlin.concurrent.thread
 import mobile.Mobile
+import org.json.JSONObject
+
+private const val WAITING_EVERY_MS = 5_000L
 
 /**
  * Polls Mobile.live while the guide or the player is resumed: each poll lets the
  * core refresh its stalest peer counts. Nothing polls while the app is paused.
  */
-private const val WAITING_EVERY_MS = 5_000L
-
 object LivePoll {
     /** Gets each poll's result on the main thread; the guide sets it while open. */
     var listener: ((LiveState, Map<String, Int>) -> Unit)? = null
@@ -27,6 +28,7 @@ object LivePoll {
             main.postDelayed(this, LIVE_EVERY_MS)
         }
     }
+    private val again = Runnable { poll() }
 
     fun resume(a: Activity) {
         dir = a.historyDir()
@@ -35,21 +37,26 @@ object LivePoll {
     }
 
     fun pause() {
-        if (--resumed == 0) main.removeCallbacks(tick)
+        if (--resumed == 0) {
+            main.removeCallbacks(tick)
+            main.removeCallbacks(again)
+        }
     }
 
     fun poll() {
-        if (busy || dir.isEmpty()) return
+        if (busy || resumed == 0 || dir.isEmpty()) return
         busy = true
         thread {
             val json = Mobile.live(dir, cacheDir)
-            val l = parseLive(json)
-            val p = parsePeers(json)
+            // In the player nobody reads the result: the call only drives the core's refresh.
+            val o = if (listener == null) null else try { JSONObject(json) } catch (e: Exception) { JSONObject() }
+            val l = o?.let { parseLive(it) }
+            val p = o?.let { parsePeers(it) }
             main.post {
                 busy = false
-                listener?.invoke(l, p)
+                if (l != null && p != null) listener?.invoke(l, p)
                 // The first refresh lands within its 20 s budget: show it then, not at the next tick.
-                if (l is LiveState.Waiting && resumed > 0) main.postDelayed(::poll, WAITING_EVERY_MS)
+                if (l is LiveState.Waiting && resumed > 0) main.postDelayed(again, WAITING_EVERY_MS)
             }
         }
     }

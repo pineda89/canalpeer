@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"canalpeer.com/core/ace"
@@ -189,13 +190,40 @@ func (rc resolveChain) archiveIndex() map[string]ace.Descriptor {
 	return idx
 }
 
-// local finds a descriptor without the network: the device's cache, then idx.
-func (rc resolveChain) local(idx map[string]ace.Descriptor, id string) (ace.Descriptor, bool) {
+// local finds a descriptor without the network: the device's cache, then
+// the archives, decoded only when the cache has no answer.
+func (rc resolveChain) local(id string) (ace.Descriptor, bool) {
 	if d, ok := rc.fromCache(id); ok {
 		return d, true
 	}
-	d, ok := idx[id]
+	d, ok := rc.archive()[id]
 	return d, ok
+}
+
+// archives keeps one decoded archive index for the process: decoding costs
+// seconds of CPU on a TV stick. A new device copy (Sync) is seen by its mtime.
+var archives struct {
+	sync.Mutex
+	key string
+	idx map[string]ace.Descriptor
+}
+
+var archiveDecodes atomic.Int32 // for tests
+
+func (rc resolveChain) archive() map[string]ace.Descriptor {
+	key := fmt.Sprintf("%s|%p|%d", rc.cacheDir, rc.builtIn, len(rc.builtIn))
+	if rc.cacheDir != "" {
+		if fi, err := os.Stat(filepath.Join(rc.cacheDir, "descriptors", "all.json.gz")); err == nil {
+			key += fmt.Sprintf("|%d|%d", fi.ModTime().UnixNano(), fi.Size())
+		}
+	}
+	archives.Lock()
+	defer archives.Unlock()
+	if archives.idx == nil || archives.key != key {
+		archives.idx, archives.key = rc.archiveIndex(), key
+		archiveDecodes.Add(1)
+	}
+	return archives.idx
 }
 
 // viaHosts asks the AceStream hosts alone, through d: the retry through WARP

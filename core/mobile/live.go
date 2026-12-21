@@ -29,6 +29,7 @@ const (
 	announceWant    = 200
 	liveAnnounceCap = 50               // announces per refresh, when scrapes fail
 	liveFresh       = 25 * time.Minute // a channel checked longer ago is due again
+	liveBunch       = 15 * time.Minute // a refresh also takes these: checks bunch up instead of one each poll
 	liveFile        = "live.json"
 )
 
@@ -61,8 +62,7 @@ var bg = newBackground(livePace, func(ctx context.Context, id string) error {
 
 func liveDefaults(cacheDir string) liveDeps {
 	bgCacheDir.Store(cacheDir)
-	rc := newChain(cacheDir)
-	idx := sync.OnceValue(rc.archiveIndex) // decoding the archives is costly: only when a refresh looks up an id
+	rc := resolveChain{cacheDir: cacheDir, builtIn: builtInDescriptors} // local lookups only: no client to build
 	return liveDeps{
 		scrape: func(ctx context.Context, tracker string, hashes [][20]byte) ([]int, error) {
 			return ace.Scrape(ctx, route.Dialer(), tracker, hashes)
@@ -71,7 +71,7 @@ func liveDefaults(cacheDir string) liveDeps {
 			peers, err := ace.Announce(ctx, route.Dialer(), tracker, hash, ace.NewPeerID(), 0, announceWant)
 			return len(peers), err
 		},
-		local:   func(id string) (ace.Descriptor, bool) { return rc.local(idx(), id) },
+		local:   func(id string) (ace.Descriptor, bool) { return rc.local(id) },
 		queue:   bg.add,
 		now:     time.Now,
 		budget:  liveBudget,
@@ -163,14 +163,16 @@ func live(dataDir string, deps liveDeps) string {
 	rows := s.All()
 	c := cacheFor(dataDir)
 	now := deps.now().Unix()
-	stale := now - int64(liveFresh/time.Second)
+	stale, bunch := now-int64(liveFresh/time.Second), now-int64(liveBunch/time.Second)
 
 	c.mu.Lock()
 	var due []string
+	start := false
 	for _, r := range rows {
 		pc, ok := c.counts[r.ID]
-		if max(pc.At, c.tried[r.ID]) < stale {
+		if last := max(pc.At, c.tried[r.ID]); last < bunch {
 			due = append(due, r.ID)
+			start = start || last < stale
 		}
 		if !ok {
 			continue
@@ -181,7 +183,7 @@ func live(dataDir string, deps liveDeps) string {
 			out.Channels = append(out.Channels, r)
 		}
 	}
-	if len(due) > 0 && !c.running {
+	if start && !c.running {
 		// Stalest first, never checked before all: the announce cap goes to them.
 		slices.SortStableFunc(due, func(a, b string) int { return cmp.Compare(c.counts[a].At, c.counts[b].At) })
 		for _, id := range due {

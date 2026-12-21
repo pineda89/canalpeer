@@ -51,6 +51,13 @@ class GuideTest {
         assertEquals(0, focusIndex(emptyList(), "A", 5))
     }
 
+    @Test fun pollKeepsTheSelectedChannelWhenRowsReorder() {
+        val before = listOf(ch("A"), ch("B"), ch("C"))
+        val after = listOf(ch("C"), ch("A"), ch("B"))
+        val selected = before[1].id
+        assertEquals(2, focusIndex(after, selected, 1))
+    }
+
     @Test fun stepPassesIdsAndPosition() {
         val ctx = PlayContext(Node.Live, listOf(ch("A"), ch("B"), ch("A")), 2)
         var got: Triple<String, Int, Int>? = null

@@ -173,8 +173,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
             Mobile.listsRefreshStale(dir)
             main.post { if (onScreen) reload() }
         }
-        LivePoll.listener = ::onLive
-        LivePoll.poll()
+        LivePoll.listener = ::onLive // onResume polls next
     }
 
     fun close() {
@@ -329,15 +328,18 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
         }
     }
 
-    private fun setRows(n: Node, r: List<ChannelRow>, focus: Boolean) {
+    /** poll: the same pane with new data; the cursor stays on its channel, wherever it moved. */
+    private fun setRows(n: Node, r: List<ChannelRow>, focus: Boolean, poll: Boolean = false) {
         val keep = if (shown == n) channels.selectedItemPosition.coerceAtLeast(0) else 0
+        val selected = rows.getOrNull(keep)?.id.orEmpty()
+        val top = channels.selectedView?.top ?: 0 // a poll keeps the row where it is on screen
         shown = n
         rows = r
         armed = -1
         channelAdapter.notifyDataSetChanged()
         val playing = Playing.ctx?.takeIf { it.node == n }?.let { it.rows.getOrNull(it.index)?.id } ?: host.playingId().orEmpty()
-        val at = focusIndex(r, playing, keep)
-        if (r.isNotEmpty()) channels.setSelection(at)
+        val at = focusIndex(r, if (poll) selected else playing, keep)
+        if (r.isNotEmpty()) if (poll) channels.setSelectionFromTop(at, top) else channels.setSelection(at)
         empty.text = when {
             r.isNotEmpty() -> ""
             n == Node.Live -> liveText()
@@ -361,7 +363,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     private fun onLive(l: LiveState, p: Map<String, Int>) {
         live = l
         peers = p
-        if (shown == Node.Live) setRows(Node.Live, (l as? LiveState.Rows)?.rows.orEmpty(), focus = false)
+        if (shown == Node.Live) setRows(Node.Live, (l as? LiveState.Rows)?.rows.orEmpty(), focus = false, poll = true)
         else {
             channelAdapter.notifyDataSetChanged()
             details(channels.selectedItemPosition)

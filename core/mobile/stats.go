@@ -3,11 +3,15 @@ package mobile
 import (
 	"sync"
 
+	"canalpeer.com/core/lists"
 	"canalpeer.com/core/route"
 	"canalpeer.com/core/stats"
 )
 
-func init() { stats.Roots = roots }
+func init() {
+	stats.Roots = roots
+	lists.Roots = roots
+}
 
 var openOnce sync.Once
 

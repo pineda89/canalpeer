@@ -21,6 +21,7 @@ const (
 	livePace        = 3 * time.Second  // background resolution: one id at most this often
 	liveConcurrency = 4                // trackers scraped, or channels announced, at once
 	announceWant    = 200
+	liveAnnounceCap = 50 // announces per Live call, when scrapes fail
 )
 
 type liveDeps struct {
@@ -36,7 +37,7 @@ type liveDeps struct {
 var bgCacheDir atomic.Value
 
 // bg resolves the list channels this device has no descriptor for, one at a
-// time, never through canalpeer.com.
+// time, never through canalpeer.com. Live already looked in the archives.
 var bg = newBackground(livePace, func(ctx context.Context, id string) error {
 	dir, _ := bgCacheDir.Load().(string)
 	_, err := newChain(dir).offline(ctx, id)
@@ -126,25 +127,37 @@ func live(dataDir string, deps liveDeps) string {
 		}
 	})
 
-	// A tracker that does not scrape may still announce: one per channel.
+	// A tracker that does not scrape may still announce: the first
+	// liveAnnounceCap unanswered channels, in list order, one at a time per
+	// tracker, and none more on a tracker once one failed.
 	mu.Lock()
 	var retry []int
 	for i, ok := range answered {
-		if !ok && len(chans[i].d.Trackers) > 0 {
+		if !ok && len(chans[i].d.Trackers) > 0 && len(retry) < liveAnnounceCap {
 			retry = append(retry, i)
 		}
 	}
 	mu.Unlock()
-	parallel(ctx, len(retry), func(n int) {
-		i := retry[n]
-		count, err := deps.announce(ctx, announceTracker(chans[i].d.Trackers), chans[i].d.InfoHash)
-		if err != nil {
-			return
+	byAnnounce := map[string][]int{}
+	var announceTo []string
+	for _, i := range retry {
+		t := announceTracker(chans[i].d.Trackers)
+		if byAnnounce[t] == nil {
+			announceTo = append(announceTo, t)
 		}
-		mu.Lock()
-		defer mu.Unlock()
-		peers[i] = max(peers[i], count)
-		answered[i] = true
+		byAnnounce[t] = append(byAnnounce[t], i)
+	}
+	parallel(ctx, len(announceTo), func(n int) {
+		for _, i := range byAnnounce[announceTo[n]] {
+			count, err := deps.announce(ctx, announceTo[n], chans[i].d.InfoHash)
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			peers[i] = max(peers[i], count)
+			answered[i] = true
+			mu.Unlock()
+		}
 	})
 
 	mu.Lock()

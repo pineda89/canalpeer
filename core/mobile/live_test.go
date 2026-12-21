@@ -270,8 +270,56 @@ func TestOfflineInfohashNotSentToHosts(t *testing.T) {
 			t.Fatalf("local %s: %+v %v", key, d, ok)
 		}
 	}
-	if d, err := rc.offline(context.Background(), id); err != nil || d.InfoHash != ih || direct != 0 {
-		t.Fatalf("%+v %v direct=%d", d, err, direct)
+}
+
+func TestOfflineDoesNotDecodeArchives(t *testing.T) {
+	// The id is only in the device's archive copy: offline must not read it
+	// (Live looked there already), so it goes to the hosts.
+	want := desc(7, "udp://t/announce")
+	rc := resolveChain{cacheDir: t.TempDir(), direct: func(context.Context, string) (ace.Descriptor, error) { return want, nil }}
+	writeFile(filepath.Join(rc.cacheDir, "descriptors", "all.json.gz"),
+		gz(t, batch{Items: []entry{{Seq: 1, CID: otherID, Desc: desc(9, "udp://t/announce")}}}))
+	rc.builtIn = []byte("not gzip: any read of it would fail the lookup, not the test")
+	if d, err := rc.offline(context.Background(), otherID); err != nil || d.InfoHash != want.InfoHash {
+		t.Fatalf("%+v %v", d, err)
+	}
+}
+
+func TestLiveAnnounceCappedAndStopsOnFailedTracker(t *testing.T) {
+	var pairs []string
+	local := map[string]ace.Descriptor{}
+	for i := 1; i <= 200; i++ {
+		pairs = append(pairs, fmt.Sprintf("C%d=%s", i, cid(i)))
+		tr := "udp://refusing/announce"
+		if i > 100 {
+			tr = fmt.Sprintf("udp://ok%d/announce", i%3)
+		}
+		local[cid(i)] = desc(byte(i), tr)
+	}
+	dir := listsDir(t, m3u(pairs...))
+	d := fakeLive(local, nil)
+	d.scrape = func(context.Context, string, [][20]byte) ([]int, error) { return nil, errors.New("down") }
+	var refused, total atomic.Int32
+	d.announce = func(_ context.Context, tr string, _ [20]byte) (int, error) {
+		total.Add(1)
+		if tr == "udp://refusing/announce" {
+			refused.Add(1)
+			return 0, errors.New("connection refused")
+		}
+		return 1, nil
+	}
+	runLive(t, dir, d)
+	if refused.Load() > 1 || total.Load() > liveAnnounceCap {
+		t.Fatalf("refusing tracker asked %d times, %d announces in all", refused.Load(), total.Load())
+	}
+	// The cap is in list order: the first 50 channels all sit on the refusing tracker.
+	refused.Store(0)
+	total.Store(0)
+	for i := 1; i <= 100; i++ {
+		local[cid(i)] = desc(byte(i), fmt.Sprintf("udp://ok%d/announce", i%3))
+	}
+	if r := runLive(t, dir, d); total.Load() != liveAnnounceCap || len(r.Channels) != liveAnnounceCap {
+		t.Fatalf("%d announces, %d channels", total.Load(), len(r.Channels))
 	}
 }
 

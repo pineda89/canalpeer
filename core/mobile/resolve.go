@@ -145,13 +145,12 @@ func (rc resolveChain) keepFound(id string, d ace.Descriptor) {
 }
 
 // offline resolves without canalpeer.com or its mirrors: the device's cache,
-// its copies of the archive, then the AceStream hosts. Background resolution
-// for the lists uses it, so a list never makes the app talk to the site.
+// then the AceStream hosts. Background resolution for the lists uses it, so a
+// list never makes the app talk to the site. It skips the archive copies:
+// callers looked there already (archiveIndex), and decoding them per id
+// costs real CPU on a TV stick.
 func (rc resolveChain) offline(ctx context.Context, id string) (ace.Descriptor, error) {
 	if d, ok := rc.fromCache(id); ok {
-		return d, nil
-	}
-	if d, ok := rc.fromCopies(id); ok {
 		return d, nil
 	}
 	// The hosts cannot resolve an infohash.

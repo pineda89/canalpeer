@@ -88,7 +88,8 @@ type player struct {
 	failed         string // text of a failure shown instead of the stream
 	textUntil      int64  // the status overlay waits until then: a zap's name stays readable
 
-	zap *zapContext // where the channel was chosen in the guide; nil without a launcher
+	zap  *zapContext         // where the channel was chosen in the guide; nil without a launcher
+	keys func(k string) bool // the mini's (stage.key): true when it took the key
 
 	vpn         string            // the WARP mode chosen: "auto", "on" or "off"
 	setVpn      func(mode string) // hands a new mode to the core
@@ -364,6 +365,9 @@ func (p *player) handle(e mpvEvent) {
 }
 
 func (p *player) key(k string) {
+	if p.keys != nil && p.keys(k) {
+		return
+	}
 	switch k {
 	case "back", "forward", "back60", "forward60":
 		vod := p.st != nil && p.st.Vod

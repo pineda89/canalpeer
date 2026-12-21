@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
+	"os"
 	"runtime"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -42,6 +45,10 @@ var gtk struct {
 	webViewBackground func(v uintptr, rgba *[4]float64)
 	resultValue       func(result uintptr) uintptr
 	jsValueString     func(value uintptr) string
+	widgetGetWindow   func(w uintptr) uintptr
+	windowIsActive    func(w uintptr) bool
+	gdkOrigin         func(gw uintptr, x, y *int32) int32
+	gdkState          func(gw uintptr) uint32
 }
 
 // The page calls these like the WebView2 bindings on Windows.
@@ -77,6 +84,7 @@ func loadGtk() (ok bool) {
 	}
 	glib, gobject := open("libglib-2.0.so.0"), open("libgobject-2.0.so.0")
 	g, wk, jsc := open("libgtk-3.so.0"), open("libwebkit2gtk-4.1.so.0"), open("libjavascriptcoregtk-4.1.so.0")
+	gdk := open("libgdk-3.so.0")
 	for _, f := range []struct {
 		fn  any
 		lib uintptr
@@ -105,6 +113,10 @@ func loadGtk() (ok bool) {
 		{&gtk.webViewBackground, wk, "webkit_web_view_set_background_color"},
 		{&gtk.resultValue, wk, "webkit_javascript_result_get_js_value"},
 		{&gtk.jsValueString, jsc, "jsc_value_to_string"},
+		{&gtk.widgetGetWindow, g, "gtk_widget_get_window"},
+		{&gtk.windowIsActive, g, "gtk_window_is_active"},
+		{&gtk.gdkOrigin, gdk, "gdk_window_get_origin"},
+		{&gtk.gdkState, gdk, "gdk_window_get_state"},
 	} {
 		purego.RegisterLibFunc(f.fn, f.lib, f.sym)
 	}
@@ -231,6 +243,54 @@ func webViewOpener(string) windowOpener {
 }
 
 func urlEvents() <-chan string { return nil }
+
+// launcherFrame is a windowFrame. GTK counts in logical pixels, mpv in the
+// screen's: both times the page's devicePixelRatio. On X11 mpv's geometry
+// counts from the top-left of the whole screen.
+func launcherFrame(slot cssRect) (start, move rect, shown, active, ok bool) {
+	type frame struct {
+		x, y          int32
+		shown, active bool
+	}
+	got := make(chan frame, 1)
+	onGtk(func() {
+		var f frame
+		if linuxLauncher.view != 0 {
+			if gw := gtk.widgetGetWindow(linuxLauncher.view); gw != 0 && gtk.gdkOrigin(gw, &f.x, &f.y) != 0 {
+				f.shown = gtk.gdkState(gtk.widgetGetWindow(linuxLauncher.window))&2 == 0 // GDK_WINDOW_STATE_ICONIFIED
+				f.active = gtk.windowIsActive(linuxLauncher.window)
+				got <- f
+				return
+			}
+		}
+		close(got)
+	})
+	var f frame
+	select {
+	case f, ok = <-got:
+	case <-time.After(time.Second):
+	}
+	if !ok {
+		return
+	}
+	px := func(v float64) int { return int(math.Round(v * slot.DPR)) }
+	at := rect{px(float64(f.x) + slot.X), px(float64(f.y) + slot.Y), px(slot.W), px(slot.H)}
+	return at, at, f.shown, f.active, true
+}
+
+func focusLauncher() {
+	onGtk(func() {
+		if linuxLauncher.window != 0 {
+			gtk.windowPresent(linuxLauncher.window)
+		}
+	})
+}
+
+// focusPlayer: mpv goes full screen with the keyboard the window manager gives it.
+func focusPlayer(int, mpvCtl) {}
+
+// miniAvailable: on Wayland no window can be placed, so the guide plays as before.
+func miniAvailable() bool { return gtk.ok && os.Getenv("WAYLAND_DISPLAY") == "" }
 
 // runMain gives the main thread to GTK when there is a launcher to show.
 func runMain(app func()) {

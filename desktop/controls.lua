@@ -22,6 +22,8 @@ local last_click = 0
 -- The settings panel: the app tells the mode (script-message canalpeer-vpn).
 local settings_open = false
 local vpn_mode, vpn_inuse = "auto", false
+-- In the guide's mini (script-message canalpeer-mini) there are no controls: a click goes full screen.
+local mini = false
 local panel_x = nil -- left edge of the open panel
 local vpn_rows = {} -- {x1, y1, x2, y2, mode} of its options
 local VPN_MODES = {
@@ -185,7 +187,7 @@ end
 
 local function draw()
     local w, h = mp.get_osd_size()
-    if not visible or not w or w == 0 then
+    if not visible or mini or not w or w == 0 then
         overlay:remove()
         buttons, bar, vbar, rows, audio_menu, vpn_rows, panel_x = {}, nil, nil, {}, false, {}, nil
         return
@@ -278,6 +280,10 @@ end
 -- A click on a button acts; elsewhere it shows the controls, and a double click
 -- toggles full screen (kept here, so two quick clicks on +5 are not a double click).
 mp.add_forced_key_binding("MBTN_LEFT", "canalpeer-click", function()
+    if mini then
+        send("full")
+        return
+    end
     local pos = mp.get_property_native("mouse-pos")
     local action = visible and pos and hit(pos.x, pos.y)
     local now = mp.get_time()
@@ -329,6 +335,12 @@ mp.add_forced_key_binding("MBTN_LEFT", "canalpeer-click", function()
         last_click = now
     end
     show()
+end)
+
+mp.register_script_message("canalpeer-mini", function(on)
+    mini = on == "yes"
+    if mini then set_settings(false) end
+    draw()
 end)
 
 mp.register_script_message("canalpeer-vpn", function(mode, inuse)

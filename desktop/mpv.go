@@ -47,6 +47,17 @@ func mpvArgs(ipcPath, inputConfPath, controlsPath string) []string {
 	return args
 }
 
+// miniArgs float the window over the launcher's mini slot: borderless, above
+// the launcher, never taking the keyboard by itself (macOS: out of the Dock,
+// the launcher is the app; its geometry from the whole screen, the menu bar's too).
+func miniArgs(at rect) []string {
+	args := []string{"--border=no", "--ontop=yes", "--geometry=" + at.geometry(), "--keepaspect-window=no", "--focus-on=never"}
+	if runtime.GOOS == "darwin" {
+		args = append(args, "--macos-app-activation-policy=accessory", "--macos-geometry-calculation=whole")
+	}
+	return args
+}
+
 type mpvEvent struct {
 	Name     string
 	Property string

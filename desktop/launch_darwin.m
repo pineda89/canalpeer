@@ -98,5 +98,42 @@ void cpCloseLauncher(void) {
 	});
 }
 
+// cpLauncherFrame measures the mini slot (x, y, w, h: points in the page) on
+// screen: out[0..1] from the top-left of the main screen (where mpv's geometry
+// counts once its window is up), out[2..3] from the top-left of the window's
+// screen (where its --geometry counts). Returns 0 without a window, else 1 |
+// 2 when the window shows | 4 when the app has the keyboard.
+int cpLauncherFrame(double x, double y, double w, double h, double *out) {
+	__block int res = 0;
+	dispatch_sync(dispatch_get_main_queue(), ^{
+		NSWindow *win = launcher.window;
+		if (!win || !launcher.web) return;
+		NSRect page = [win convertRectToScreen:[launcher.web convertRect:launcher.web.bounds toView:nil]];
+		double left = page.origin.x + x, top = page.origin.y + page.size.height - y; // Cocoa: y grows upwards
+		NSScreen *main = NSScreen.screens.firstObject, *on = win.screen ?: main;
+		out[0] = left;
+		out[1] = NSMaxY(main.frame) - top;
+		out[2] = left - on.frame.origin.x;
+		out[3] = NSMaxY(on.frame) - top;
+		res = 1;
+		if (win.isVisible && !win.isMiniaturized && !NSApp.isHidden && win.isOnActiveSpace) res |= 2;
+		if (NSApp.isActive) res |= 4;
+	});
+	return res;
+}
 
+void cpFocusLauncher(void) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		[NSApp activateIgnoringOtherApps:YES];
+		[launcher.window makeKeyWindow];
+	});
+}
 
+// cpFocusPid hands the keyboard to another app of ours (the player).
+void cpFocusPid(int pid) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+		if (@available(macOS 14, *)) [NSApp yieldActivationToApplication:app];
+		[app activateWithOptions:NSApplicationActivateAllWindows];
+	});
+}

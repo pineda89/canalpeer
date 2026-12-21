@@ -41,6 +41,7 @@ type launcherView struct {
 	EngineNote   string      // why it is off against the viewer's wish; empty hides it
 	Upload       string      // the upload limit chosen, one of uploadLevels
 	Nav          string      // zapContext.nav(): the guide opens on the playing channel; "" opens the start pane
+	Mini         bool        // a channel chosen in the guide plays in the mini first
 }
 
 // launcherHTML is the whole launcher page: fonts and mark inline, so it shows

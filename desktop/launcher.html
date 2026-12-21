@@ -136,6 +136,13 @@ footer a { color: var(--muted); cursor: pointer; text-decoration: underline; }
 .upload input { flex: 1; min-height: 40px; margin: 0; accent-color: var(--accent); }
 .upload input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .upload output { min-width: 72px; text-align: right; font-size: 14px; color: var(--accent); font-weight: 600; }
+/* The mini: the video floats over the slot (its own window), the guide keeps the keys */
+body.playing { grid-template-columns: 260px minmax(0, 1fr) clamp(240px, 30vw, 440px); }
+.mini { display: none; flex-direction: column; gap: 4px; padding: 18px 16px 16px 0; min-width: 0; }
+body.playing .mini { display: flex; }
+.slot { width: 100%; aspect-ratio: 16 / 9; background: #000; margin-bottom: 8px; }
+.mini .mname { font-size: 17px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.mini .minfo { font-size: 14px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -216,6 +223,12 @@ footer a { color: var(--muted); cursor: pointer; text-decoration: underline; }
   <div class="help" id="enginehelp"></div>
   <div class="busy" id="enginebusy" role="status">{{.EngineNote}}</div>
 </main>
+
+<aside class="mini" id="mini" aria-live="polite">
+  <div class="slot" id="slot"></div>
+  <div class="mname" id="mname"></div>
+  <div class="minfo" id="minfo"></div>
+</aside>
 
 <div class="veil" id="veil">
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dtitle">
@@ -400,11 +413,41 @@ $("rows").addEventListener("click", e => {
   const b = e.target.closest(".ch");
   if (b) choose(sel, rows, +b.dataset.i);
 });
-// The channel plays in mpv; the zap context is the pane's rows.
+// The channel plays in mpv; the zap context is the pane's rows. With the mini
+// it plays small first, and the playing row again goes full screen.
 async function choose(n, r, i) {
-  await req({op: "play", node: key(n), rows: r.map(c => ({id: c.id, name: c.name || ""})), index: i});
+  const ctx = {node: key(n), rows: r.map(c => ({id: c.id, name: c.name || ""})), index: i};
+  if (mini) {
+    document.body.classList.add("playing"); // the slot must be laid out to be measured
+    follow(await req({op: "pick", ...ctx, slot: slotRect()}));
+    if (stage !== "none") return;
+  }
+  await req({op: "play", ...ctx});
   cpWatch(r[i].id);
 }
+
+// The mini: Go places mpv over the slot and says what plays (polled: zaps in
+// full screen move it), and where to land when full screen ends.
+const mini = {{.Mini}};
+let stage = "none";
+function slotRect() {
+  const r = $("slot").getBoundingClientRect();
+  return {x: r.left, y: r.top, w: r.width, h: r.height, dpr: devicePixelRatio};
+}
+function follow(s) {
+  const was = stage;
+  stage = s.mode || "none";
+  document.body.classList.toggle("playing", stage !== "none");
+  const at = s.nav ? JSON.parse(s.nav) : null;
+  if (stage === "none" || !at) return;
+  const n = fromKey(at.node), parts = [];
+  $("mname").textContent = nameOf({id: at.id, name: s.name});
+  if (at.id in peers) parts.push("● " + peers[at.id] + " peers");
+  if (n.t === "group") parts.push(groupName(n.group), lists.find(l => l.id === n.list)?.label || "");
+  $("minfo").textContent = parts.filter(Boolean).join(" · ");
+  if (was === "full" && stage === "mini") land(at);
+}
+setInterval(() => { if (stage !== "none") req({op: "stage", slot: slotRect()}).then(follow); }, 300);
 
 // Logos: fetched by the core (cached on disk) only for rows on screen, a few at once.
 const logos = new Map(), logoQueue = [];
@@ -687,6 +730,7 @@ document.addEventListener("keydown", e => {
     if (e.key === "Escape") { e.preventDefault(); closeDialog(); }
     return;
   }
+  if (e.key === "Escape" && stage === "mini") { e.preventDefault(); req({op: "esc"}).then(follow); return; }
   const a = document.activeElement;
   const typing = a?.tagName === "INPUT" && a.type !== "range";
   const inTree = $("tree").contains(a);
@@ -729,20 +773,25 @@ function copyText(text) {
   ta.remove();
 }
 
+// land shows at's pane ({node, id}) with the focus on its channel.
+async function land(at) {
+  const n = fromKey(at.node);
+  if (n.t === "group" && lists.some(l => l.id === n.list)) { expanded.add(n.list); await loadGroups(n.list); renderTree(); }
+  landId = at.id;
+  if (n.t === "recent") {
+    show(n, false);
+    const row = recentRows().find(r => r.dataset.id === at.id);
+    (row?.querySelector(".play") || treeButton(n))?.focus();
+    landId = "";
+  } else show(n, "land");
+}
+
 // Start: on the playing channel's pane, else Live with lists or Open link without.
 (async () => {
   await loadLists();
   const at = nav ? JSON.parse(nav) : null;
   if (at) {
-    const n = fromKey(at.node);
-    if (n.t === "group" && lists.some(l => l.id === n.list)) { expanded.add(n.list); await loadGroups(n.list); renderTree(); }
-    landId = at.id;
-    if (n.t === "recent") {
-      show(n, false);
-      const row = recentRows().find(r => r.dataset.id === at.id);
-      (row?.querySelector(".play") || treeButton(n))?.focus();
-      landId = "";
-    } else show(n, "land");
+    await land(at);
   } else {
     show({t: lists.length ? "live" : "open"}, true);
   }

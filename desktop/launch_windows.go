@@ -4,15 +4,31 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
+	"unsafe"
 
 	"github.com/jchv/go-webview2"
 	"github.com/jchv/go-webview2/webviewloader"
 	"golang.org/x/sys/windows"
 )
 
-var getDpiForSystem = windows.NewLazySystemDLL("user32.dll").NewProc("GetDpiForSystem")
+var (
+	user32              = windows.NewLazySystemDLL("user32.dll")
+	getDpiForSystem     = user32.NewProc("GetDpiForSystem")
+	clientToScreen      = user32.NewProc("ClientToScreen")
+	isIconic            = user32.NewProc("IsIconic")
+	isWindowVisible     = user32.NewProc("IsWindowVisible")
+	getForegroundWindow = user32.NewProc("GetForegroundWindow")
+	setForegroundWindow = user32.NewProc("SetForegroundWindow")
+	monitorFromWindow   = user32.NewProc("MonitorFromWindow")
+	getMonitorInfo      = user32.NewProc("GetMonitorInfoW")
+)
+
+// launcherHwnd is the open launcher's window; 0 without one.
+var launcherHwnd atomic.Uintptr
 
 // webViewOpener opens the launcher in WebView2, or is nil when this Windows
 // has no WebView2 runtime (then the app works as before, player window only).
@@ -47,6 +63,8 @@ func webViewOpener(dataDir string) windowOpener {
 			if w == nil {
 				return
 			}
+			launcherHwnd.Store(uintptr(w.Window()))
+			defer launcherHwnd.Store(0)
 			w.Bind("cpWatch", h.watch)
 			w.Bind("cpDownload", h.download)
 			w.Bind("cpLicenses", h.licenses)
@@ -83,3 +101,50 @@ window.cpLists = req => new Promise(r => { const n = ++window._cpN; window._cpWa
 		}
 	}
 }
+
+// launcherFrame is a windowFrame. The page's CSS pixels times its
+// devicePixelRatio are the window's physical pixels, mpv's unit here; mpv
+// counts --geometry from the top-left of the monitor its window is on.
+func launcherFrame(slot cssRect) (start, move rect, shown, active, ok bool) {
+	h := launcherHwnd.Load()
+	if h == 0 {
+		return
+	}
+	var origin struct{ X, Y int32 }
+	if r, _, _ := clientToScreen.Call(h, uintptr(unsafe.Pointer(&origin))); r == 0 {
+		return
+	}
+	var mi struct {
+		Size          uint32
+		Monitor, Work [4]int32
+		Flags         uint32
+	}
+	mi.Size = uint32(unsafe.Sizeof(mi))
+	mon, _, _ := monitorFromWindow.Call(h, 2) // the nearest monitor
+	getMonitorInfo.Call(mon, uintptr(unsafe.Pointer(&mi)))
+	px := func(v float64) int { return int(math.Round(v * slot.DPR)) }
+	at := rect{int(origin.X) + px(slot.X) - int(mi.Monitor[0]), int(origin.Y) + px(slot.Y) - int(mi.Monitor[1]), px(slot.W), px(slot.H)}
+	iconic, _, _ := isIconic.Call(h)
+	visible, _, _ := isWindowVisible.Call(h)
+	fg, _, _ := getForegroundWindow.Call()
+	return at, at, iconic == 0 && visible != 0, fg == h, true
+}
+
+func focusLauncher() {
+	if h := launcherHwnd.Load(); h != 0 {
+		setForegroundWindow.Call(h)
+	}
+}
+
+// focusPlayer gives mpv's window the keyboard: allowed while the launcher
+// has it, as when the playing row is chosen again.
+func focusPlayer(_ int, m mpvCtl) {
+	if v, err := m.get("window-id"); err == nil {
+		if id, ok := v.(float64); ok {
+			setForegroundWindow.Call(uintptr(id))
+		}
+	}
+}
+
+// miniAvailable: the mini floats over the launcher.
+func miniAvailable() bool { return true }

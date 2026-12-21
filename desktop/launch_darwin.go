@@ -6,10 +6,16 @@ package main
 #include <stdlib.h>
 void cpShowLauncher(char *html);
 void cpCloseLauncher(void);
+int cpLauncherFrame(double x, double y, double w, double h, double *out);
+void cpFocusLauncher(void);
+void cpFocusPid(int pid);
 */
 import "C"
 
-import "sync"
+import (
+	"math"
+	"sync"
+)
 
 // The one launcher window on screen, if any: Cocoa calls back into it.
 var shown struct {
@@ -66,3 +72,23 @@ func webViewOpener(string) windowOpener {
 		return launcherWindow{close: func() { C.cpCloseLauncher() }, closed: closed}
 	}
 }
+
+// launcherFrame is a windowFrame: mpv counts in points here, as the page does.
+func launcherFrame(slot cssRect) (start, move rect, shown, active, ok bool) {
+	var out [4]C.double
+	res := C.cpLauncherFrame(C.double(slot.X), C.double(slot.Y), C.double(slot.W), C.double(slot.H), &out[0])
+	if res == 0 {
+		return
+	}
+	r := func(x, y C.double) rect {
+		return rect{int(math.Round(float64(x))), int(math.Round(float64(y))), int(math.Round(slot.W)), int(math.Round(slot.H))}
+	}
+	return r(out[2], out[3]), r(out[0], out[1]), res&2 != 0, res&4 != 0, true
+}
+
+func focusLauncher() { C.cpFocusLauncher() }
+
+func focusPlayer(pid int, _ mpvCtl) { C.cpFocusPid(C.int(pid)) }
+
+// miniAvailable: the mini floats over the launcher.
+func miniAvailable() bool { return true }

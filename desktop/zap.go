@@ -73,6 +73,16 @@ func (z *zapContext) nav() string {
 	return string(b)
 }
 
+// playing is the context's playing row; zero without one.
+func (z *zapContext) playing() zapRow {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	if z.index < 0 || z.index >= len(z.rows) {
+		return zapRow{}
+	}
+	return z.rows[z.index]
+}
+
 // keepFor drops the context unless id is its playing row: a link typed or
 // from outside was not chosen in the guide.
 func (z *zapContext) keepFor(id string) {

@@ -130,9 +130,9 @@ footer a { color: var(--muted); cursor: pointer; text-decoration: underline; }
   </div>
   <div class="help" id="vpnhelp"></div>
   {{if .VpnInUse}}<div class="inuse" id="inuse">In use now: through WARP</div>{{end}}
-  <h3>Upload to other viewers</h3>
+  <h3>Upload speed</h3>
   <div class="upload">
-    <input type="range" min="0" max="5" step="1" value="{{.UploadIndex}}" id="upload" aria-label="Upload to other viewers">
+    <input type="range" min="0" max="5" step="1" value="{{.UploadIndex}}" id="upload" aria-label="Upload speed">
     <output id="uploadval" for="upload">{{index .UploadLabels .UploadIndex}}</output>
   </div>
   <h3>Engine for other apps</h3>

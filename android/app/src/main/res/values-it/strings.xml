@@ -67,7 +67,7 @@
     <string name="vpn_on_help">Tutta l\'app passa da WARP.</string>
     <string name="vpn_off_help">Mai tramite WARP.</string>
     <string name="vpn_in_use">In uso ora: tramite WARP</string>
-    <string name="upload">Caricamento verso altri spettatori</string>
+    <string name="upload">Velocità di upload</string>
     <string name="upload_none">Niente</string>
     <string name="upload_unlimited">Illimitato</string>
     <string name="upload_mbps">%1$s Mbps</string>

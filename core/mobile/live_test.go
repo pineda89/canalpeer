@@ -1,0 +1,312 @@
+package mobile
+
+import (
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"canalpeer.com/core/ace"
+	"canalpeer.com/core/lists"
+)
+
+func cid(n int) string { return fmt.Sprintf("%040x", n) }
+
+// listsDir adds one list per body to a fresh data dir, in order.
+func listsDir(t *testing.T, bodies ...string) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var i int
+		fmt.Sscanf(r.URL.Path, "/%d.m3u", &i)
+		fmt.Fprint(w, bodies[i])
+	}))
+	t.Cleanup(srv.Close)
+	dir := t.TempDir()
+	for i := range bodies {
+		if _, err := ListsAdd(dir, fmt.Sprintf("%s/%d.m3u", srv.URL, i), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// m3u lists "name=id" pairs.
+func m3u(pairs ...string) string {
+	s := "#EXTM3U\n"
+	for _, p := range pairs {
+		name, id, _ := strings.Cut(p, "=")
+		s += "#EXTINF:-1," + name + "\nacestream://" + id + "\n"
+	}
+	return s
+}
+
+func desc(ih byte, trackers ...string) ace.Descriptor {
+	return ace.Descriptor{InfoHash: [20]byte{ih}, Trackers: trackers, PieceLength: 16384, ChunkLength: 16384}
+}
+
+type liveResult struct {
+	Channels []lists.Row `json:"channels"`
+	NoData   bool        `json:"noData"`
+	Waiting  int         `json:"waiting"`
+}
+
+func runLive(t *testing.T, dir string, d liveDeps) liveResult {
+	t.Helper()
+	var r liveResult
+	out := live(dir, d)
+	if err := json.Unmarshal([]byte(out), &r); err != nil || r.Channels == nil {
+		t.Fatalf("bad JSON %s: %v", out, err)
+	}
+	return r
+}
+
+// fakeLive answers scrapes with peers[infohash first byte].
+func fakeLive(local map[string]ace.Descriptor, peers map[byte]int) liveDeps {
+	return liveDeps{
+		scrape: func(_ context.Context, _ string, hs [][20]byte) ([]int, error) {
+			out := make([]int, len(hs))
+			for i, h := range hs {
+				out[i] = peers[h[0]]
+			}
+			return out, nil
+		},
+		announce: func(context.Context, string, [20]byte) (int, error) { return 0, errors.New("unused") },
+		local: func(id string) (ace.Descriptor, bool) {
+			d, ok := local[id]
+			return d, ok
+		},
+		queue:  func(string) {},
+		budget: 5 * time.Second,
+	}
+}
+
+func TestLiveCountsOnlyLocalDescriptors(t *testing.T) {
+	dir := listsDir(t, m3u("A="+cid(1), "B="+cid(2)))
+	d := fakeLive(map[string]ace.Descriptor{cid(1): desc(1, "udp://t/announce")}, map[byte]int{1: 4})
+	var queued []string
+	d.queue = func(id string) { queued = append(queued, id) }
+	r := runLive(t, dir, d)
+	if len(r.Channels) != 1 || r.Channels[0].ID != cid(1) || r.Channels[0].Peers != 4 || r.Waiting != 1 || r.NoData {
+		t.Fatalf("%+v", r)
+	}
+	if len(queued) != 1 || queued[0] != cid(2) {
+		t.Fatalf("queued %v", queued)
+	}
+}
+
+func TestLiveSortsDescAndDropsZero(t *testing.T) {
+	dir := listsDir(t, m3u("A="+cid(1), "B="+cid(2), "C="+cid(3)))
+	r := runLive(t, dir, fakeLive(map[string]ace.Descriptor{
+		cid(1): desc(1, "udp://t/announce"), cid(2): desc(2, "udp://t/announce"), cid(3): desc(3, "udp://t/announce"),
+	}, map[byte]int{1: 2, 2: 0, 3: 9}))
+	if len(r.Channels) != 2 || r.Channels[0].Name != "C" || r.Channels[1].Name != "A" || r.Channels[0].Peers != 9 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestLiveMaxAcrossTrackersNotSum(t *testing.T) {
+	dir := listsDir(t, m3u("A="+cid(1)))
+	d := fakeLive(map[string]ace.Descriptor{cid(1): desc(1, "udp://a/announce", "udp://b/announce")}, nil)
+	d.scrape = func(_ context.Context, tr string, hs [][20]byte) ([]int, error) {
+		if tr == "udp://a/announce" {
+			return []int{5}, nil
+		}
+		return []int{7}, nil
+	}
+	if r := runLive(t, dir, d); len(r.Channels) != 1 || r.Channels[0].Peers != 7 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestLiveGroupsHashesByTracker(t *testing.T) {
+	dir := listsDir(t, m3u("A="+cid(1), "B="+cid(2), "C="+cid(3)))
+	d := fakeLive(map[string]ace.Descriptor{
+		cid(1): desc(1, "udp://t/announce"), cid(2): desc(2, "udp://t/announce"), cid(3): desc(3, "udp://t/announce"),
+	}, nil)
+	var calls, hashes atomic.Int32
+	d.scrape = func(_ context.Context, _ string, hs [][20]byte) ([]int, error) {
+		calls.Add(1)
+		hashes.Add(int32(len(hs)))
+		return make([]int, len(hs)), nil
+	}
+	runLive(t, dir, d)
+	if calls.Load() != 1 || hashes.Load() != 3 {
+		t.Fatalf("calls=%d hashes=%d", calls.Load(), hashes.Load())
+	}
+}
+
+func TestLiveFallsBackToAnnounce(t *testing.T) {
+	var pairs []string
+	local := map[string]ace.Descriptor{}
+	for i := 1; i <= 10; i++ {
+		pairs = append(pairs, fmt.Sprintf("C%d=%s", i, cid(i)))
+		local[cid(i)] = desc(byte(i), "udp://t/announce", "udp://u/announce")
+	}
+	dir := listsDir(t, m3u(pairs...))
+	d := fakeLive(local, nil)
+	d.scrape = func(context.Context, string, [][20]byte) ([]int, error) { return nil, errors.New("down") }
+	var now, most atomic.Int32
+	var trackers sync.Map
+	d.announce = func(_ context.Context, tr string, _ [20]byte) (int, error) {
+		trackers.Store(tr, true)
+		n := now.Add(1)
+		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+		}
+		time.Sleep(20 * time.Millisecond)
+		now.Add(-1)
+		return 9, nil
+	}
+	r := runLive(t, dir, d)
+	if len(r.Channels) != 10 || r.Channels[0].Peers != 9 || r.NoData {
+		t.Fatalf("%+v", r)
+	}
+	if most.Load() > liveConcurrency {
+		t.Fatalf("%d announces at once", most.Load())
+	}
+	if _, ok := trackers.Load("udp://u/announce"); ok {
+		t.Fatal("announce goes to the first tracker only")
+	}
+}
+
+func TestLiveNoTrackerAnswerSaysNoData(t *testing.T) {
+	dir := listsDir(t, m3u("A="+cid(1)))
+	d := fakeLive(map[string]ace.Descriptor{cid(1): desc(1, "udp://t/announce")}, nil)
+	d.scrape = func(context.Context, string, [][20]byte) ([]int, error) { return nil, errors.New("down") }
+	r := runLive(t, dir, d)
+	if !r.NoData || len(r.Channels) != 0 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestLiveDedupesByIDFirstListWins(t *testing.T) {
+	dir := listsDir(t, m3u("First="+cid(1)), m3u("Second="+cid(1)))
+	r := runLive(t, dir, fakeLive(map[string]ace.Descriptor{cid(1): desc(1, "udp://t/announce")}, map[byte]int{1: 3}))
+	if len(r.Channels) != 1 || r.Channels[0].Name != "First" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestLiveHonoursBudget(t *testing.T) {
+	dir := listsDir(t, m3u("A="+cid(1)))
+	d := fakeLive(map[string]ace.Descriptor{cid(1): desc(1, "udp://t/announce")}, nil)
+	hang := make(chan struct{})
+	t.Cleanup(func() { close(hang) })
+	d.scrape = func(context.Context, string, [][20]byte) ([]int, error) { <-hang; return nil, nil }
+	d.budget = 200 * time.Millisecond
+	start := time.Now()
+	r := runLive(t, dir, d)
+	if time.Since(start) > d.budget+time.Second || !r.NoData {
+		t.Fatalf("%v %+v", time.Since(start), r)
+	}
+}
+
+func TestLiveIgnoresMovies(t *testing.T) {
+	dir := listsDir(t, m3u("Movie="+cid(1)))
+	movie := ace.Descriptor{Name: "m", Trackers: []string{"udp://t/announce"}, Torrent: []byte("d4:infod")}
+	d := fakeLive(map[string]ace.Descriptor{cid(1): movie}, map[byte]int{0: 5})
+	queued := 0
+	d.queue = func(string) { queued++ }
+	r := runLive(t, dir, d)
+	if len(r.Channels) != 0 || r.Waiting != 0 || queued != 0 {
+		t.Fatalf("%+v queued=%d", r, queued)
+	}
+}
+
+// forbidden fails the test when hit: offline resolution never asks the site.
+func forbidden(t *testing.T) *httptest.Server {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("offline resolution asked %s", r.URL)
+		http.Error(w, "no", http.StatusTeapot)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestOfflineResolveNeverAsksSite(t *testing.T) {
+	site, mirror := forbidden(t), forbidden(t)
+	want := desc(7, "udp://t/announce")
+	direct := 0
+	rc := resolveChain{cacheDir: t.TempDir(), site: site.URL, mirrors: []string{mirror.URL}, client: http.DefaultClient,
+		hedge:  time.Millisecond,
+		direct: func(context.Context, string) (ace.Descriptor, error) { direct++; return want, nil }}
+	d, err := rc.offline(context.Background(), testID)
+	if err != nil || d.InfoHash != want.InfoHash || direct != 1 {
+		t.Fatalf("%+v %v direct=%d", d, err, direct)
+	}
+	if _, err := os.Stat(filepath.Join(rc.cacheDir, "descriptors", testID+".json")); err != nil {
+		t.Fatal("not kept: ", err)
+	}
+	if _, err := rc.offline(context.Background(), testID); err != nil || direct != 1 {
+		t.Fatalf("second time must come from the cache: %v direct=%d", err, direct)
+	}
+}
+
+func TestOfflineInfohashNotSentToHosts(t *testing.T) {
+	site := forbidden(t)
+	ih := [20]byte{0xab, 0xcd}
+	id := infohashPrefix + hex.EncodeToString(ih[:])
+	direct := 0
+	rc := resolveChain{cacheDir: t.TempDir(), site: site.URL, mirrors: []string{site.URL}, client: http.DefaultClient,
+		direct: func(context.Context, string) (ace.Descriptor, error) { direct++; return ace.Descriptor{}, nil }}
+	if _, err := rc.offline(context.Background(), id); !errors.Is(err, ace.ErrNotFound) || direct != 0 {
+		t.Fatalf("%v direct=%d", err, direct)
+	}
+	one := desc(0, "udp://t/announce")
+	one.InfoHash = ih
+	rc.builtIn = gz(t, batch{Items: []entry{{Seq: 1, CID: otherID, Desc: one}}})
+	idx := rc.archiveIndex()
+	for _, key := range []string{id, otherID} {
+		if d, ok := rc.local(idx, key); !ok || d.InfoHash != ih {
+			t.Fatalf("local %s: %+v %v", key, d, ok)
+		}
+	}
+	if d, err := rc.offline(context.Background(), id); err != nil || d.InfoHash != ih || direct != 0 {
+		t.Fatalf("%+v %v direct=%d", d, err, direct)
+	}
+}
+
+func TestBackgroundResolverPaced(t *testing.T) {
+	var mu sync.Mutex
+	var at []time.Time
+	var running, most atomic.Int32
+	done := make(chan struct{})
+	b := newBackground(50*time.Millisecond, func(_ context.Context, id string) error {
+		n := running.Add(1)
+		if n > most.Load() {
+			most.Store(n)
+		}
+		mu.Lock()
+		at = append(at, time.Now())
+		if len(at) == 3 {
+			close(done)
+		}
+		mu.Unlock()
+		running.Add(-1)
+		return nil
+	})
+	b.add("a")
+	b.add("b")
+	b.add("b")
+	b.add("c")
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("not all resolved")
+	}
+	time.Sleep(150 * time.Millisecond) // a duplicate would show up here
+	mu.Lock()
+	defer mu.Unlock()
+	if len(at) != 3 || at[2].Sub(at[0]) < 100*time.Millisecond || most.Load() != 1 {
+		t.Fatalf("%d resolves over %v, %d at once", len(at), at[len(at)-1].Sub(at[0]), most.Load())
+	}
+}

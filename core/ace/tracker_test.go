@@ -3,7 +3,10 @@ package ace
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"strings"
 	"sync"
@@ -19,6 +22,7 @@ type fakeTracker struct {
 	mu        sync.Mutex
 	infohash  [20]byte
 	announces atomic.Int32
+	scrapes   atomic.Int32
 	packets   atomic.Int32 // every datagram received, before any filtering
 	// dropFirst ignores the first N requests, to exercise retries.
 	dropFirst atomic.Int32
@@ -101,6 +105,20 @@ func (f *fakeTracker) serve() {
 				a := p.Addr().As4()
 				resp = append(resp, a[:]...)
 				resp = binary.BigEndian.AppendUint16(resp, p.Port())
+			}
+			f.conn.WriteTo(resp, addr)
+		case actionScrape:
+			// Each hash reports seeders = its first byte, leechers = its second.
+			if binary.BigEndian.Uint64(req[0:8]) != 0xC0FFEE {
+				continue
+			}
+			f.scrapes.Add(1)
+			resp := binary.BigEndian.AppendUint32(nil, actionScrape)
+			resp = binary.BigEndian.AppendUint32(resp, txn)
+			for h := req[16:]; len(h) >= 20; h = h[20:] {
+				resp = binary.BigEndian.AppendUint32(resp, uint32(h[0]))
+				resp = binary.BigEndian.AppendUint32(resp, 0)
+				resp = binary.BigEndian.AppendUint32(resp, uint32(h[1]))
 			}
 			f.conn.WriteTo(resp, addr)
 		}
@@ -211,5 +229,62 @@ func TestAnnounceAllMergesAndTolerates(t *testing.T) {
 	}
 	if _, err := AnnounceAll(context.Background(), &net.Dialer{}, []string{dead.url()}, testIH, [20]byte{}, 1, 50); err == nil {
 		t.Fatal("all trackers failing must be an error")
+	}
+}
+
+func TestScrapeUDPBatches(t *testing.T) {
+	ft := startFakeTracker(t)
+	hashes := make([][20]byte, 150)
+	for i := range hashes {
+		hashes[i] = [20]byte{byte(i), 1, 0xaa}
+	}
+	got, err := Scrape(context.Background(), &net.Dialer{}, ft.url(), hashes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 150 || ft.scrapes.Load() != 3 {
+		t.Fatalf("%d counts, %d scrape packets", len(got), ft.scrapes.Load())
+	}
+	for i, n := range got {
+		if n != i+1 {
+			t.Fatalf("hash %d: %d", i, n)
+		}
+	}
+}
+
+func TestScrapeHTTP(t *testing.T) {
+	a, b := [20]byte{1}, [20]byte{2, '&', '%'}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/x/scrape.php" || r.URL.Query().Get("pk") != "k" {
+			http.NotFound(w, r)
+			return
+		}
+		files := map[string]any{}
+		for _, h := range r.URL.Query()["info_hash"] {
+			if h == string(b[:]) {
+				files[h] = map[string]any{"complete": int64(3), "downloaded": int64(9), "incomplete": int64(4)}
+			}
+		}
+		body, _ := Encode(map[string]any{"files": files})
+		w.Write(body)
+	}))
+	defer srv.Close()
+	got, err := Scrape(context.Background(), &net.Dialer{}, srv.URL+"/x/announce.php?pk=k", [][20]byte{a, b})
+	if err != nil || len(got) != 2 || got[0] != 0 || got[1] != 7 {
+		t.Fatalf("%v %v", got, err)
+	}
+}
+
+func TestScrapeHTTPNoScrapeURL(t *testing.T) {
+	_, err := Scrape(context.Background(), &net.Dialer{}, "http://t.example/tracker", [][20]byte{{1}})
+	if !errors.Is(err, ErrNoScrape) {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestScrapeTrackerError(t *testing.T) {
+	ft := startFakeTrackerWith(t, func(f *fakeTracker) { f.errorMsg = "no scrape here" })
+	if _, err := Scrape(context.Background(), &net.Dialer{}, ft.url(), [][20]byte{{1}}); err == nil || !strings.Contains(err.Error(), "no scrape here") {
+		t.Fatalf("%v", err)
 	}
 }

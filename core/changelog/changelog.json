@@ -1,6 +1,6 @@
 [
   {
-    "version": "1.10.0",
+    "version": "2.0.0",
     "date": "",
     "en": [
       "New \"Upload speed\" setting: a slider from None to Unlimited (0.5, 1, 3 or 5 Mbps in between) that limits how much you share with other viewers. Handy on slow connections. It is Unlimited by default.",

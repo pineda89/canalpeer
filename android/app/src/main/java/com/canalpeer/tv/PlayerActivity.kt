@@ -180,7 +180,7 @@ class PlayerActivity : Activity(), GuideHost {
         // A link may open the player straight, the launcher never seen: the route is set before the update check.
         Mobile.setVpn(vpnMode, historyDir())
         Mobile.setUpload(uploadLevel)
-        // Back returns to whatever opened the link; only a waiting update sends the viewer to the launcher.
+        // A bad link's Back returns to whatever opened it; a waiting update sends the viewer to the launcher.
         Updater.check(this) { updateWaiting = true }
     }
 
@@ -227,17 +227,15 @@ class PlayerActivity : Activity(), GuideHost {
     }
 
     @Deprecated("Back is the only way out on a TV remote")
-    // Nothing playing (a bad link): no guide <-> full screen loop over black, Back leaves.
     // The phone's guide climbs its levels first.
     override fun onBackPressed() = if (guideShown() && guide.back()) Unit else when (backAction(!touch && controlsShown(), updateWaiting,
-        guideShown() && playingId() != null, Playing.ctx != null && playingId() != null)) {
+        guideShown(), playingId() != null)) {
         Back.HIDE_CONTROLS -> {
             controls.hide()
             render()
         }
-        Back.FULLSCREEN -> hideGuide()
         Back.GUIDE -> showGuide()
-        Back.LAUNCHER -> leave()
+        Back.STOP, Back.LAUNCHER -> leave()
         Back.CALLER -> finish()
     }
 

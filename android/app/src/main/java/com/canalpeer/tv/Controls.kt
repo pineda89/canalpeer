@@ -23,19 +23,18 @@ class Controls(private val now: () -> Long) {
     }
 }
 
-enum class Back { HIDE_CONTROLS, CALLER, LAUNCHER, GUIDE, FULLSCREEN }
+enum class Back { HIDE_CONTROLS, CALLER, LAUNCHER, GUIDE, STOP }
 
 /**
- * Back closes the controls first. With the guide over the video it goes back to full
- * screen, and a channel picked in the guide goes back to the guide (the loop is by
- * design: Stop is the way out). Otherwise it returns to whatever opened the link:
- * only a waiting update sends the viewer to the launcher, where it is offered.
+ * Back closes the controls first. A playing channel goes full screen → guide with it in
+ * the mini → stopped, back on the entry guide (whose Back leaves the app). Nothing playing
+ * (a bad link): back to whatever opened it, or to the launcher when an update waits there.
  */
-fun backAction(controlsShown: Boolean, updateWaiting: Boolean, guideShown: Boolean = false, fromGuide: Boolean = false) = when {
+fun backAction(controlsShown: Boolean, updateWaiting: Boolean, guideShown: Boolean = false, playing: Boolean = false) = when {
     controlsShown -> Back.HIDE_CONTROLS
-    guideShown -> Back.FULLSCREEN
-    fromGuide -> Back.GUIDE
-    updateWaiting -> Back.LAUNCHER
+    playing && guideShown -> Back.STOP
+    playing -> Back.GUIDE
+    updateWaiting || guideShown -> Back.LAUNCHER
     else -> Back.CALLER
 }
 

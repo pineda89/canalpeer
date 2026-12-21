@@ -112,7 +112,6 @@
     <string name="guide_search">Suchen</string>
     <string name="guide_manage">Listen verwalten</string>
     <string name="guide_channels">Sender</string>
-    <string name="guide_lists">Listen</string>
     <string name="guide_all_lists">Alle Listen</string>
     <string name="guide_peers">%d Peers</string>
     <string name="live_count">Live · %d</string>

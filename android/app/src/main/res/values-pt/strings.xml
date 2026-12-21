@@ -112,7 +112,6 @@
     <string name="guide_search">Pesquisar</string>
     <string name="guide_manage">Gerir listas</string>
     <string name="guide_channels">Canais</string>
-    <string name="guide_lists">Listas</string>
     <string name="guide_all_lists">Todas as listas</string>
     <string name="guide_peers">%d peers</string>
     <string name="live_count">Ao vivo · %d</string>

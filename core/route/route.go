@@ -529,23 +529,190 @@ func warpTunnel(ctx context.Context, dataDir string) (ace.Dialer, func(), error)
 	return nil, nil, errors.Join(err, nerr)
 }
 
+// stagger is how long an attempt runs alone before the next endpoint starts
+// beside it (a failure starts the next at once). A good endpoint comes up in
+// ~0.1-0.2 s here, but its check costs ~6 round trips, so on a slow line
+// (mobile, a congested match day) 1 s keeps it alone most of the time; a hung
+// one (handshake, then nothing until warp.Up's 6 s deadline) no longer holds
+// the bring-up. Tests shorten it.
+var stagger = time.Second
+
+// settled checks, once the attempts beside it are gone, that a winner which
+// overlapped them still carries traffic: a later handshake with the same key
+// can leave the server sending with a session the winner does not hold.
+// Tests replace it.
+var settled = func(d ace.Dialer) bool { return alive(d) }
+
+// errOverlapped marks an answered failure of an attempt that ran beside
+// another: two tunnels with one key steal each other's replies, so it says
+// nothing about the account (answered and silentAll skip it).
+var errOverlapped = errors.New("overlapped another attempt")
+
+// upAny races a's tunnel over endpoints, in order, each started stagger after
+// the one before or as soon as one fails. The first to come up wins; the rest
+// are cancelled, and any that still comes up is closed at once: two live
+// tunnels with one key steal each other's traffic. When none comes up and an
+// attempt that overlapped another answered, that endpoint is tried once more
+// alone, so the verdict (see answered, silentAll) is never the race's own
+// doing. The error joins one "endpoint: error" per attempt.
 func upAny(ctx context.Context, dataDir string, a warp.Account, endpoints []string) (ace.Dialer, func(), error) {
-	var errs []error
-	for _, e := range resolve(ctx, endpoints) {
-		d, closeFn, err := up(ctx, a, e)
-		if err == nil {
-			if a.LastEndpoint != e {
-				a.LastEndpoint = e
-				_ = warp.SaveAccount(dataDir, a)
-			}
-			return d, closeFn, nil
-		}
-		errs = append(errs, fmt.Errorf("%s: %w", e, err))
+	eps := resolve(ctx, endpoints)
+	if len(eps) == 0 {
+		return nil, nil, errors.New("warp: no endpoint")
+	}
+	d, closeFn, e, errs, retry := race(ctx, a, eps)
+	if d == nil && retry != "" && ctx.Err() == nil {
+		var solo []error
+		d, closeFn, e, solo, _ = race(ctx, a, []string{retry})
+		errs = append(errs, solo...)
+	}
+	if d == nil {
 		if ctx.Err() != nil {
+			errs = append(errs, ctx.Err())
+		}
+		return nil, nil, errors.Join(errs...)
+	}
+	if a.LastEndpoint != e {
+		a.LastEndpoint = e
+		_ = warp.SaveAccount(dataDir, a)
+	}
+	return d, closeFn, nil
+}
+
+// race runs the attempts for upAny. It returns the winner and its endpoint,
+// or each finished attempt's error ("endpoint: error", in eps order; an
+// answered failure of an attempt that overlapped another wraps
+// errOverlapped) and the first such endpoint, to retry alone.
+func race(ctx context.Context, a warp.Account, eps []string) (ace.Dialer, func(), string, []error, string) {
+	type result struct {
+		i       int
+		d       ace.Dialer
+		closeFn func()
+		err     error
+	}
+	rctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	results := make(chan result, len(eps)) // buffered: no attempt ever blocks on a gone reader
+	upFn := up
+	errs := make([]error, len(eps))
+	overlapped := make([]bool, len(eps))
+	live := map[int]bool{}
+	next := 0
+	launch := func() {
+		i := next
+		next++
+		if len(live) > 0 {
+			overlapped[i] = true
+			for j := range live {
+				overlapped[j] = true
+			}
+		}
+		live[i] = true
+		go func() {
+			d, closeFn, err := upFn(rctx, a, eps[i])
+			results <- result{i, d, closeFn, err}
+		}()
+	}
+	// abandon stops the race, closing whatever still comes up; it waits up to
+	// wait for the attempts to end, then lets the rest end in the background.
+	abandon := func(wait time.Duration) {
+		cancel()
+		n := len(live)
+		reap := func(r result) {
+			if r.err == nil {
+				r.closeFn()
+			}
+		}
+		deadline := time.NewTimer(wait)
+		defer deadline.Stop()
+	drain:
+		for ; n > 0; n-- {
+			select {
+			case r := <-results:
+				reap(r)
+			case <-deadline.C:
+				break drain
+			}
+		}
+		go func() {
+			for range n {
+				reap(<-results)
+			}
+		}()
+	}
+	// collect lists the finished attempts' errors, in eps order, wrapping
+	// errOverlapped around an answered failure that overlapped another, and
+	// the first such endpoint.
+	collect := func() (out []error, retry string) {
+		for i, err := range errs {
+			if err == nil {
+				continue
+			}
+			if overlapped[i] && !errors.Is(err, warp.ErrNoAnswer) && !errors.Is(err, warp.ErrSetup) {
+				err = fmt.Errorf("%w: %w", errOverlapped, err)
+				if retry == "" {
+					retry = eps[i]
+				}
+			}
+			out = append(out, err)
+		}
+		return out, retry
+	}
+	for next < len(eps) || len(live) > 0 {
+		if len(live) == 0 {
+			launch()
+		}
+		var tick <-chan time.Time
+		var t *time.Timer
+		if next < len(eps) {
+			t = time.NewTimer(stagger)
+			tick = t.C
+		}
+		var r result
+		got := false
+		select {
+		case <-tick:
+			select { // a result ready at the same instant: its attempt ended alone
+			case r = <-results:
+				got = true
+			default:
+				launch()
+			}
+		case r = <-results:
+			got = true
+		case <-ctx.Done():
+		}
+		if t != nil {
+			t.Stop()
+		}
+		if got {
+			delete(live, r.i)
+			if r.err == nil {
+				if !overlapped[r.i] {
+					abandon(0)
+					return r.d, r.closeFn, eps[r.i], nil, ""
+				}
+				abandon(3 * time.Second) // the check means nothing while another lives
+				if settled(r.d) {
+					return r.d, r.closeFn, eps[r.i], nil, ""
+				}
+				r.closeFn()
+				out, _ := collect()
+				err := fmt.Errorf("%s: %w: up, but carried nothing once alone", eps[r.i], errOverlapped)
+				return nil, nil, "", append(out, err), eps[r.i]
+			}
+			errs[r.i] = fmt.Errorf("%s: %w", eps[r.i], r.err)
+			if ctx.Err() == nil && next < len(eps) {
+				launch()
+			}
+		}
+		if ctx.Err() != nil {
+			abandon(0)
 			break
 		}
 	}
-	return nil, nil, errors.Join(errs...)
+	out, retry := collect()
+	return nil, nil, "", out, retry
 }
 
 // resolve replaces each hostname endpoint with its IPv4 addresses on the same
@@ -591,7 +758,7 @@ func endpointErrs(err error) []error {
 // silent nor a local setup failure.
 func answered(err error) bool {
 	for _, e := range endpointErrs(err) {
-		if !errors.Is(e, warp.ErrNoAnswer) && !errors.Is(e, warp.ErrSetup) {
+		if !errors.Is(e, warp.ErrNoAnswer) && !errors.Is(e, warp.ErrSetup) && !errors.Is(e, errOverlapped) {
 			return true
 		}
 	}
@@ -608,7 +775,7 @@ func silentAll(err error) bool {
 		switch {
 		case errors.Is(e, warp.ErrNoAnswer):
 			heard = true
-		case !errors.Is(e, warp.ErrSetup):
+		case !errors.Is(e, warp.ErrSetup) && !errors.Is(e, errOverlapped):
 			return false
 		}
 	}

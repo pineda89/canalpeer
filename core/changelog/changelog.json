@@ -1,7 +1,7 @@
 [
   {
     "version": "2.0.0",
-    "date": "",
+    "date": "2026-12-21",
     "en": [
       "Channel lists: add .m3u lists by link and browse them by list and group, with logos, viewers per channel, search, recent channels and Live (the most watched now). Lists update on their own and keep working when their link is down. Refresh, edit or delete them in Manage lists.",
       "Change channel without leaving the video: Up/Down on the remote, swipe on the phone, arrows on the computer. OK or Back opens the guide on the current channel.",

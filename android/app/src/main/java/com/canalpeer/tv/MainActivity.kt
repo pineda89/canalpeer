@@ -64,7 +64,7 @@ class MainActivity : Activity(), GuideHost {
         val max = (420 * resources.displayMetrics.density).toInt()
         form.post { if (form.width > max) form.layoutParams = form.layoutParams.apply { width = max } }
         Updater.check(this) { release ->
-            val banner = guide.openLinkPane.findViewById<TextView>(R.id.banner)
+            val banner = findViewById<View>(R.id.guide_container).findViewById<TextView>(R.id.banner)
             val offerText = getString(R.string.update_banner, release.name)
             var busy = false
             banner.text = offerText

@@ -31,12 +31,30 @@
         <ListView
             android:id="@+id/guide_tree"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
             android:choiceMode="singleChoice"
             android:divider="@null"
             android:drawSelectorOnTop="true"
             android:listSelector="@drawable/guide_focus"
             android:scrollbars="none" />
+
+        <!-- A new version, under the tree so it shows from every entry; Down from the last row reaches it. -->
+        <TextView
+            android:id="@+id/banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginVertical="8dp"
+            android:background="@drawable/banner_bg"
+            android:ellipsize="end"
+            android:focusable="true"
+            android:fontFamily="@font/outfit"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="8dp"
+            android:singleLine="true"
+            android:textColor="@color/text"
+            android:textSize="13sp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <FrameLayout
@@ -49,7 +67,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:baselineAligned="false"
-    android:orientation="horizontal">
+            android:orientation="horizontal">
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -167,16 +185,6 @@
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
                     android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/guide_pick"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:fontFamily="@font/outfit"
-                    android:text="@string/guide_pick"
-                    android:textColor="@color/muted"
-                    android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>
 

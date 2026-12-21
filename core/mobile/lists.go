@@ -15,7 +15,7 @@ import (
 
 var errNoDataDir = errors.New("no_data_dir")
 
-// listReport sends a list URL, sealed, to canalpeer.com; tests replace it.
+// listReport sends a list URL to canalpeer.com; tests replace it.
 var listReport = stats.ReportList
 
 // listReportOff stops reporting lists, for tests and scratch programs.

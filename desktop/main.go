@@ -63,6 +63,7 @@ func app() int {
 	// The route first: the update check and Sync already go through WARP when it is on.
 	settings := loadSettings(data)
 	mobile.SetVpn(settings.Vpn, data)
+	mobile.SetUpload(settings.Upload)
 	// The engine for other apps lives as long as the app.
 	engine := &engineSwitch{dir: data, stop: mobile.StopEngine, start: func() error {
 		return mobile.StartEngine(&mobile.Options{CacheDir: data, DataDir: data})
@@ -143,6 +144,7 @@ func app() int {
 			s := loadSettings(data)
 			v.Vpn, v.VpnInUse = s.Vpn, mobile.VpnInUse()
 			v.Engine, v.EngineNote = s.Engine, engine.note()
+			v.Upload = s.Upload
 			return v
 		}
 		download := func() {
@@ -164,7 +166,11 @@ func app() int {
 			mobile.SetVpn(mode, data)
 		}
 		launch = makeLaunch(open, view, download, func() { openInBrowser(notices) }, forget, setVpn,
-			func(mode string) string { return engine.set(mode == "on") })
+			func(mode string) string { return engine.set(mode == "on") },
+			func(level string) {
+				saveUpload(data, level)
+				mobile.SetUpload(level)
+			})
 	}
 	runFlow(first, links, launch, play)
 	if s := up.staged(); s != nil {

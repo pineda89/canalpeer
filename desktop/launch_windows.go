@@ -51,6 +51,7 @@ func webViewOpener(dataDir string) windowOpener {
 			w.Bind("cpForget", h.forget)
 			w.Bind("cpSetVpn", h.setVpn)
 			w.Bind("cpSetEngine", h.setEngine)
+			w.Bind("cpSetUpload", h.setUpload)
 			w.SetHtml(html)
 			w.Run()
 		}()

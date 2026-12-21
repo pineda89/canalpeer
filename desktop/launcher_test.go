@@ -119,3 +119,21 @@ func TestLauncherEngine(t *testing.T) {
 		t.Error("busy text missing")
 	}
 }
+
+func TestLauncherUpload(t *testing.T) {
+	page := launcherHTML(launcherView{Version: "1.1.0", Vpn: "auto", Upload: "3"})
+	for _, want := range []string{"Upload to other viewers", `type="range" min="0" max="5" step="1" value="3"`,
+		`aria-label="Upload to other viewers"`, ">3 Mbps</output>", "cpSetUpload(", `"change"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("launcher page lacks %q", want)
+		}
+	}
+	page = launcherHTML(launcherView{Version: "1.1.0", Vpn: "auto", Upload: "unlimited"})
+	if !strings.Contains(page, `value="5"`) || !strings.Contains(page, ">Unlimited</output>") {
+		t.Error("unlimited not at the right end")
+	}
+	page = launcherHTML(launcherView{Version: "1.1.0", Vpn: "auto"}) // no setting
+	if !strings.Contains(page, `step="1" value="5"`) || !strings.Contains(page, ">Unlimited</output>") {
+		t.Error("no setting does not read Unlimited")
+	}
+}

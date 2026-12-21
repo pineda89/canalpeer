@@ -5,7 +5,11 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"html/template"
+	"slices"
 )
+
+// uploadLabels name uploadLevels on the slider, in the same order.
+var uploadLabels = []string{"None", "0.5 Mbps", "1 Mbps", "3 Mbps", "5 Mbps", "Unlimited"}
 
 //go:embed launcher.html
 var launcherPage string
@@ -35,19 +39,27 @@ type launcherView struct {
 	VpnInUse     bool        // connections go through WARP right now
 	Engine       bool        // the engine for other apps is on
 	EngineNote   string      // why it is off against the viewer's wish; empty hides it
+	Upload       string      // the upload limit chosen, one of uploadLevels
 }
 
 // launcherHTML is the whole launcher page: fonts and mark inline, so it shows
 // without network and from any web view.
 func launcherHTML(v launcherView) string {
+	up := slices.Index(uploadLevels, v.Upload)
+	if up < 0 {
+		up = len(uploadLevels) - 1 // unlimited
+	}
 	var b bytes.Buffer
 	launcherTmpl.Execute(&b, struct {
 		launcherView
 		Mark                                template.HTML
 		FontRegular, FontSemiBold, FontBold string
+		UploadIndex                         int
+		UploadLevels, UploadLabels          []string
 	}{v, template.HTML(markSVG),
 		base64.StdEncoding.EncodeToString(fontRegular),
 		base64.StdEncoding.EncodeToString(fontSemiBold),
-		base64.StdEncoding.EncodeToString(fontBold)})
+		base64.StdEncoding.EncodeToString(fontBold),
+		up, uploadLevels, uploadLabels})
 	return b.String()
 }

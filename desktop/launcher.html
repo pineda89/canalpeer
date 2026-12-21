@@ -91,6 +91,10 @@ footer a { color: var(--muted); cursor: pointer; text-decoration: underline; }
 .settings .inuse { color: var(--accent); }
 .settings .busy { color: var(--err); font-size: 13px; }
 .settings .busy:empty { display: none; }
+.settings .upload { display: flex; align-items: center; gap: 12px; }
+.settings .upload input { flex: 1; min-height: 40px; margin: 0; accent-color: var(--accent); }
+.settings .upload input:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.settings .upload output { min-width: 72px; text-align: right; font-size: 14px; color: var(--accent); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -126,6 +130,11 @@ footer a { color: var(--muted); cursor: pointer; text-decoration: underline; }
   </div>
   <div class="help" id="vpnhelp"></div>
   {{if .VpnInUse}}<div class="inuse" id="inuse">In use now: through WARP</div>{{end}}
+  <h3>Upload to other viewers</h3>
+  <div class="upload">
+    <input type="range" min="0" max="5" step="1" value="{{.UploadIndex}}" id="upload" aria-label="Upload to other viewers">
+    <output id="uploadval" for="upload">{{index .UploadLabels .UploadIndex}}</output>
+  </div>
   <h3>Engine for other apps</h3>
   <div class="opts" role="group" aria-label="Engine for other apps">
     <button type="button" class="opt{{if not .Engine}} on{{end}}" data-engine="off" data-help="Only CanalPeer plays the channels.">Off</button>
@@ -190,6 +199,11 @@ opts.forEach(b => b.addEventListener("click", () => {
   document.getElementById("inuse")?.remove(); // a snapshot of the old mode
   cpSetVpn(b.dataset.mode);
 }));
+// Upload: the label follows the slider while dragging; the level is applied on release.
+const upload = document.getElementById("upload"), uploadVal = document.getElementById("uploadval");
+const uploadLevels = {{.UploadLevels}}, uploadLabels = {{.UploadLabels}};
+upload.addEventListener("input", () => { uploadVal.textContent = uploadLabels[upload.value]; });
+upload.addEventListener("change", () => cpSetUpload(uploadLevels[upload.value]));
 const engineOpts = [...panel.querySelectorAll("[data-engine]")], engineHelp = document.getElementById("enginehelp");
 const engineBusy = document.getElementById("enginebusy");
 function markEngine(b) {

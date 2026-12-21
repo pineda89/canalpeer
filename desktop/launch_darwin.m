@@ -12,6 +12,7 @@ static NSString *const bridge =
 	@"window.cpLicenses = () => webkit.messageHandlers.cp.postMessage({fn: 'licenses', arg: ''});"
 	@"window.cpForget = id => webkit.messageHandlers.cp.postMessage({fn: 'forget', arg: id});"
 	@"window.cpSetVpn = m => webkit.messageHandlers.cp.postMessage({fn: 'setVpn', arg: m});"
+	@"window.cpSetUpload = l => webkit.messageHandlers.cp.postMessage({fn: 'setUpload', arg: l});"
 	@"window.cpSetEngine = m => new Promise(r => { window._cpResolve = r;"
 	@"  webkit.messageHandlers.cp.postMessage({fn: 'setEngine', arg: m}); });";
 

@@ -111,6 +111,7 @@
     <string name="guide_manage">Gérer les listes</string>
     <string name="guide_peers">%d peers</string>
     <string name="live_count">En direct · %d</string>
+    <string name="zap_position">%1$d/%2$d · %3$s</string>
     <string name="live_waiting">Recherche de %d chaînes…</string>
     <string name="live_no_data">Aucune donnée des trackers</string>
     <string name="live_none">Aucun spectateur</string>

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -18,6 +19,7 @@ import android.util.Rational
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.SeekBar
 import android.widget.TextView
@@ -59,7 +61,10 @@ private const val SEEK_STEP_MS = 5_000L
 private const val MOVIE_STEP_MS = 60_000L
 private const val LIVE_MS = 13_000L // the core never jumps nearer than ~12 s to the edge
 
-class PlayerActivity : Activity() {
+/** The player starts with the guide open: the first OK in the launcher's guide. */
+const val EXTRA_GUIDE = "com.canalpeer.tv.GUIDE"
+
+class PlayerActivity : Activity(), GuideHost {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var statusView: TextView
     private lateinit var infoView: TextView
@@ -84,6 +89,9 @@ class PlayerActivity : Activity() {
     private val onEngine = { settings.refresh() } // the setting went back to Off behind the panel
     private lateinit var sendSheet: SendSheet
     private var contentId = "" // what Send to TV sends
+    private lateinit var guide: GuideView
+    private lateinit var guideBox: View
+    private lateinit var videoBox: View
 
     private val poll = object : Runnable {
         override fun run() {
@@ -148,7 +156,14 @@ class PlayerActivity : Activity() {
             { settingRows(onVpn = ::switchVpn, onDecoding = { redecode() }) },
             { if (last?.outbound == "warp") getString(R.string.vpn_in_use) else null })
         sendSheet = SendSheet(this, findViewById(android.R.id.content), ::playingOn)
+        guideBox = findViewById(R.id.guide_container)
+        videoBox = findViewById(R.id.video)
+        guide = GuideView(this, guideBox as FrameLayout, this) // before the controls: they render its row too
         setUpControls()
+        // The mini slot moves with the guide's layout (a pane change, its 16:9 height): the video follows.
+        guideBox.viewTreeObserver.addOnGlobalLayoutListener { if (guideShown()) placeVideo() }
+        // Only the launcher's guide opens the player with a context; any other link has none.
+        if (intent.getBooleanExtra(EXTRA_GUIDE, false)) showGuide() else Playing.ctx = null
         // One player at a time: a link opened from another app while one plays (in
         // picture in picture, say) replaces it instead of playing both.
         current?.get()?.finish()
@@ -184,6 +199,10 @@ class PlayerActivity : Activity() {
             return
         }
         contentId = id
+        // A link from a phone or a zap: the context holds the channel only if it is one of its rows.
+        Playing.ctx?.let { c ->
+            if (c.rows.getOrNull(c.index)?.id != id) Playing.ctx = c.rows.indexOfFirst { it.id == id }.takeIf { it >= 0 }?.let { c.copy(index = it) }
+        }
         session = try {
             Mobile.start(Options().apply {
                 contentID = id
@@ -200,13 +219,93 @@ class PlayerActivity : Activity() {
     }
 
     @Deprecated("Back is the only way out on a TV remote")
-    override fun onBackPressed() = when (backAction(!touch && controlsShown(), updateWaiting)) {
+    override fun onBackPressed() = when (backAction(!touch && controlsShown(), updateWaiting, guideShown(), Playing.ctx != null)) {
         Back.HIDE_CONTROLS -> {
             controls.hide()
             render()
         }
+        Back.FULLSCREEN -> hideGuide()
+        Back.GUIDE -> showGuide()
         Back.LAUNCHER -> leave()
         Back.CALLER -> finish()
+    }
+
+    // GuideHost: the guide over the video.
+    override fun playingId(): String? = contentId.ifEmpty { null }
+
+    override fun choose(ctx: PlayContext) {
+        Playing.ctx = ctx
+        play(ctx.rows[ctx.index].id)
+    }
+
+    override fun watch(id: String) {
+        Playing.ctx = null
+        play(id)
+        hideGuide()
+    }
+
+    override fun fullscreen() = hideGuide()
+
+    override fun openSettings(returnTo: View) = settings.open(returnTo)
+
+    override fun hasAudioChoice() = player?.let { audioOptions(it).size > 1 } == true
+
+    // One set of handlers for both rows: over the video and under the guide's mini.
+    override fun control(c: Control) {
+        when (c) {
+            Control.PLAY_PAUSE -> player?.let { it.playWhenReady = !it.playWhenReady }
+            Control.AUDIO -> chooseAudio()
+            Control.INFO -> toggleInfo()
+            Control.STOP -> leave()
+            Control.SETTINGS -> settings.open(returnTo = findViewById(if (guideShown()) R.id.guide_settings else R.id.settingsButton))
+        }
+    }
+
+    // Another channel in this same player: the guide, if open, stays.
+    private fun play(id: String) {
+        setIntent(Intent(Intent.ACTION_VIEW, Uri.parse("acestream://$id")))
+        sendSheet.close() // it would send the old channel
+        restartSession()
+    }
+
+    private fun zap(delta: Int) {
+        val ctx = Playing.ctx?.step(delta) { ids, i, d -> Mobile.zapIndex(ids, i.toLong(), d.toLong()).toInt() } ?: return
+        Playing.ctx = ctx
+        val row = ctx.rows[ctx.index]
+        play(row.id)
+        seekToast?.cancel()
+        seekToast = Toast.makeText(this, getString(R.string.zap_position, ctx.index + 1, ctx.rows.size,
+            row.name.ifEmpty { getString(R.string.recent_unnamed, shortId(row.id)) }), Toast.LENGTH_SHORT).also { it.show() }
+    }
+
+    private fun guideShown() = guideBox.visibility == View.VISIBLE
+
+    private fun showGuide() {
+        controls.hide()
+        guideBox.visibility = View.VISIBLE
+        guide.open(atPlaying = true)
+        LivePoll.poll() // its Live pane is empty until a poll answers
+        render()
+    }
+
+    private fun hideGuide() {
+        guideBox.visibility = View.GONE
+        guide.close()
+        videoBox.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        render()
+    }
+
+    // Over the mini slot; out of sight (not gone: the surface would go with it) when a pane hides the slot.
+    private fun placeVideo() {
+        val mini = findViewById<View>(R.id.guide_mini)
+        val lp = if (mini.isShown && mini.width > 0) {
+            val m = IntArray(2).also { mini.getLocationInWindow(it) }
+            val r = IntArray(2).also { (videoBox.parent as View).getLocationInWindow(it) }
+            FrameLayout.LayoutParams(mini.width, mini.height).apply { leftMargin = m[0] - r[0]; topMargin = m[1] - r[1] }
+        } else FrameLayout.LayoutParams(1, 1)
+        val cur = videoBox.layoutParams as FrameLayout.LayoutParams
+        if (cur.width != lp.width || cur.height != lp.height || cur.leftMargin != lp.leftMargin || cur.topMargin != lp.topMargin)
+            videoBox.layoutParams = lp
     }
 
     fun leave() = toLauncher()
@@ -265,6 +364,7 @@ class PlayerActivity : Activity() {
     override fun onStop() {
         super.onStop()
         sendSheet.close()
+        guide.close()
         stopPlayback()
         finish()
         TvReceiver.stop()
@@ -274,6 +374,7 @@ class PlayerActivity : Activity() {
     // The player goes first: a paused player that stopped reading must not keep the server busy.
     private fun stopPlayback() {
         main.removeCallbacksAndMessages(null)
+        view.player = null // black, not the last channel's frame while the next one loads
         player?.release()
         player = null
         session?.stop()
@@ -328,6 +429,8 @@ class PlayerActivity : Activity() {
             if (event.action == KeyEvent.ACTION_DOWN && settings.onKey(event.keyCode)) return true
             return super.dispatchKeyEvent(event)
         }
+        // The guide over the video: its own keys first, then the views' (Back comes to onBackPressed).
+        if (guideShown()) return guide.onKey(event) || super.dispatchKeyEvent(event)
         // TV with the controls up: the arrows and OK move between and press them, as
         // anywhere in Android; every key keeps them up a while longer.
         if (!touch && controlsShown() && event.keyCode in NAV_KEYS) {
@@ -336,12 +439,14 @@ class PlayerActivity : Activity() {
             renderControls()
             return handled
         }
+        val vod = last?.vod == true
+        val upDown = upDownAction(vod, Playing.ctx != null)
         val handled = when (event.keyCode) {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY,
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MENU,
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> true
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> last?.vod == true
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> upDown != UpDown.NONE
             else -> false
         }
         if (!handled) return super.dispatchKeyEvent(event)
@@ -354,9 +459,14 @@ class PlayerActivity : Activity() {
             KeyEvent.KEYCODE_MENU -> chooseAudio()
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> jump(-SEEK_STEP_MS)
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> jump(SEEK_STEP_MS)
-            KeyEvent.KEYCODE_DPAD_DOWN -> jump(-MOVIE_STEP_MS)
-            KeyEvent.KEYCODE_DPAD_UP -> jump(MOVIE_STEP_MS)
-            else -> if (touch) toggleInfo() else showControls() // OK: on a TV, the controls
+            // Live: Up = the row above in the list it was picked from, Down = the row below.
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (upDown == UpDown.ZAP) zap(1) else jump(-MOVIE_STEP_MS)
+            KeyEvent.KEYCODE_DPAD_UP -> if (upDown == UpDown.ZAP) zap(-1) else jump(MOVIE_STEP_MS)
+            // OK on a TV: the guide over a channel, the seek controls over a movie.
+            else -> if (touch) toggleInfo() else when (okAction(vod)) {
+                Ok.CONTROLS -> showControls()
+                Ok.GUIDE -> showGuide()
+            }
         }
         render()
         return true
@@ -498,15 +608,14 @@ class PlayerActivity : Activity() {
             render()
         }
         view.setOnClickListener {
+            if (guideShown()) return@setOnClickListener hideGuide() // the mini: full screen
             if (controls.visible(paused())) controls.hide() else controls.touched()
             render()
         }
         button(R.id.back5) { jump(-SEEK_STEP_MS) }
         button(R.id.forward5) { jump(SEEK_STEP_MS) }
-        button(R.id.playPause) { player?.let { it.playWhenReady = !it.playWhenReady } }
-        button(R.id.stop) { leave() }
-        button(R.id.infoButton) { toggleInfo() }
-        findViewById<View>(R.id.settingsButton).let { gear -> button(R.id.settingsButton) { settings.open(returnTo = gear) } }
+        for (id in listOf(R.id.playPause, R.id.stop, R.id.infoButton, R.id.settingsButton, R.id.audioButton))
+            button(id) { control(controlFor(id)!!) }
         button(R.id.fullscreen) { setFullscreen(!fullscreen) }
         if (touch) { // phones send; a TV is where channels go
             findViewById<View>(R.id.sendButton).visibility = View.VISIBLE
@@ -521,7 +630,6 @@ class PlayerActivity : Activity() {
         // fixes (some send it over HDMI), the bar could not move anything.
         if (!touch) findViewById<View>(R.id.fullscreen).visibility = View.GONE
         if (audio.isVolumeFixed) findViewById<View>(R.id.volumeRow).visibility = View.GONE
-        button(R.id.audioButton) { chooseAudio() }
         button(R.id.volumeButton) { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0) }
         findViewById<SeekBar>(R.id.volumeBar).apply {
             max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -559,10 +667,11 @@ class PlayerActivity : Activity() {
 
     private fun renderControls() {
         // A picture in picture window is too small to touch anything in.
-        controlsView.visibility = if ((controls.visible(paused()) || settings.isOpen) && !isInPictureInPictureMode) View.VISIBLE else View.GONE
+        // The guide has its own row under the mini.
+        controlsView.visibility = if ((controls.visible(paused()) || settings.isOpen) && !isInPictureInPictureMode && !guideShown()) View.VISIBLE else View.GONE
         // While a message is up (finding, loading, failed) there is nothing to seek: the message wins.
         findViewById<View>(R.id.centre).visibility = if (statusView.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        findViewById<ImageButton>(R.id.playPause).apply {
+        for (id in listOf(R.id.playPause, R.id.guide_play_pause)) findViewById<ImageButton>(id).apply {
             setImageResource(if (paused()) R.drawable.ic_play else R.drawable.ic_pause)
             contentDescription = getString(if (paused()) R.string.play else R.string.pause)
         }
@@ -578,8 +687,8 @@ class PlayerActivity : Activity() {
             if (fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen)
         val p = player
         // Live channels and movies alike: shown once there is a choice to make.
-        findViewById<View>(R.id.audioButton).visibility =
-            if (p != null && audioOptions(p).size > 1) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.audioButton).visibility = if (hasAudioChoice()) View.VISIBLE else View.GONE
+        if (guideShown()) guide.renderControls()
         val movie = last?.vod == true && p != null && p.duration != C.TIME_UNSET
         findViewById<View>(R.id.progress).visibility = if (movie) View.VISIBLE else View.GONE
         if (movie && p != null) {

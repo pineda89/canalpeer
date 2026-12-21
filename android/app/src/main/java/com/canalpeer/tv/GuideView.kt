@@ -3,6 +3,7 @@ package com.canalpeer.tv
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.graphics.BitmapFactory
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.os.Handler
@@ -11,14 +12,17 @@ import android.text.Editable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextWatcher
+import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.view.FocusFinder
 import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.AdapterView
 import android.widget.BaseAdapter
+import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.ListView
@@ -37,6 +41,10 @@ interface GuideHost {
     fun choose(ctx: PlayContext)
     fun fullscreen()
     fun openSettings(returnTo: View)
+    /** An id typed or pasted in Abrir enlace: no context, as a link from another app. */
+    fun watch(id: String)
+    fun control(c: Control)
+    fun hasAudioChoice(): Boolean
 }
 
 /**
@@ -57,8 +65,11 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     private val miniName: TextView = root.findViewById(R.id.guide_mini_name)
     private val browse: View = root.findViewById(R.id.guide_browse)
     private val full: ViewGroup = root.findViewById(R.id.guide_full)
+    private val controlRow: ViewGroup = root.findViewById(R.id.guide_controls)
 
-    val openLinkPane: View = inflater.inflate(R.layout.open_link, full, false).also { full.addView(it) }
+    private val openLinkPane: View = inflater.inflate(R.layout.open_link, full, false).also { full.addView(it) }
+    private val input: EditText = openLinkPane.findViewById(R.id.input)
+    private val error: TextView = openLinkPane.findViewById(R.id.error)
     // shortcut: Gestionar listas is only its title until Task 9 builds it.
     private val managePane: TextView = (inflater.inflate(R.layout.tree_row, full, false) as TextView).apply {
         setText(R.string.guide_manage)
@@ -85,6 +96,8 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
     private var load = 0 // the pane's latest request: older answers are dropped
     private var started = false
     private var onScreen = false
+    private var landing = false // opened on a pane still empty (Live before its first poll): land when rows come
+    private val onLive: (LiveState, Map<String, Int>) -> Unit = ::liveUpdate
 
     private val treeAdapter = object : BaseAdapter() {
         override fun getCount() = treeRows.size
@@ -161,24 +174,110 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
             val h = (r - l) * 9 / 16
             if (v.layoutParams.height != h) v.post { v.layoutParams = v.layoutParams.apply { height = h } }
         }
+        for (i in 0 until controlRow.childCount) controlRow.getChildAt(i).setOnClickListener {
+            host.control(controlFor(it.id)!!)
+            renderControls()
+        }
+        setUpOpenLink()
+    }
+
+    private fun setUpOpenLink() {
+        openLinkPane.findViewById<TextView>(R.id.wordmark).text = SpannableStringBuilder("canalpeer").apply {
+            setSpan(ForegroundColorSpan(activity.getColor(R.color.accent)), 5, 9, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(StyleSpan(Typeface.BOLD), 5, 9, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        openLinkPane.findViewById<TextView>(R.id.version).text = activity.getString(R.string.version, BuildConfig.VERSION_NAME)
+        openLinkPane.findViewById<Button>(R.id.watch).setOnClickListener { watch() }
+        openLinkPane.findViewById<Button>(R.id.paste).setOnClickListener { paste() }
+        input.setOnEditorActionListener { _, action, _ ->
+            (action == EditorInfo.IME_ACTION_GO).also { if (it) watch() }
+        }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) = showError(false)
+        })
+        // The form is at most 420dp wide, as on the iPhone; full width below that.
+        val form = openLinkPane.findViewById<View>(R.id.form)
+        val max = (420 * activity.resources.displayMetrics.density).toInt()
+        form.post { if (form.width > max) form.layoutParams = form.layoutParams.apply { width = max } }
+    }
+
+    // A TV remote cannot paste into the field. The link goes in and the focus moves
+    // to Watch, so the next OK plays it.
+    private fun paste() {
+        val clip = activity.getSystemService(ClipboardManager::class.java).primaryClip
+        val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(activity)?.toString()?.trim()
+        if (text.isNullOrEmpty()) {
+            Toast.makeText(activity, R.string.paste_empty, Toast.LENGTH_LONG).show()
+            return
+        }
+        input.setText(text)
+        input.setSelection(text.length)
+        openLinkPane.findViewById<View>(R.id.watch).requestFocus()
+    }
+
+    private fun watch() {
+        val id = try {
+            Mobile.normalize(input.text.toString().trim())
+        } catch (e: Exception) {
+            showError(true)
+            return
+        }
+        host.watch(id)
+    }
+
+    private fun showError(on: Boolean) {
+        error.visibility = if (on) View.VISIBLE else View.GONE
+        input.setBackgroundResource(if (on) R.drawable.field_bg_error else R.drawable.field_bg)
+        val pad = (14 * activity.resources.displayMetrics.density).toInt()
+        input.setPadding(pad, 0, pad, 0)
+    }
+
+    // Typing a link with a remote is a chore and many TVs open none from a
+    // browser: the phone pastes it into the receiver's own page instead.
+    private fun renderPhone() {
+        val url = Mobile.receiverURL()
+        val qr = if (url.isEmpty()) null else try {
+            Mobile.qr(url).let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        } catch (e: Exception) {
+            null
+        }
+        openLinkPane.findViewById<View>(R.id.phone).visibility = if (qr == null) View.GONE else View.VISIBLE
+        if (qr == null) return
+        openLinkPane.findViewById<ImageView>(R.id.phone_qr).setImageBitmap(qr)
+        openLinkPane.findViewById<TextView>(R.id.phone_hint).text = activity.getString(R.string.phone_hint, url)
+    }
+
+    /** The player's controls under the mini video: only while something plays. */
+    fun renderControls() {
+        controlRow.visibility = if (host.playingId() == null) View.GONE else View.VISIBLE
+        controlRow.findViewById<View>(R.id.guide_audio).visibility = if (host.hasAudioChoice()) View.VISIBLE else View.GONE
     }
 
     private val searchNow = Runnable { show(Node.Search(search.text.toString().trim()), focus = false) }
 
-    /** On screen: shows the stored lists at once, refreshes the stale ones behind, and starts Live. */
-    fun open() {
+    /**
+     * On screen: shows the stored lists at once, refreshes the stale ones behind, and starts Live.
+     * atPlaying: land on the playing channel again, as when the guide first opened.
+     */
+    fun open(atPlaying: Boolean = false) {
         onScreen = true
+        if (atPlaying) started = false
+        renderPhone()
+        renderControls()
         reload()
         thread {
             Mobile.listsRefreshStale(dir)
             main.post { if (onScreen) reload() }
         }
-        LivePoll.listener = ::onLive // onResume polls next
+        LivePoll.listener = onLive // onResume polls next
     }
 
     fun close() {
         onScreen = false
-        LivePoll.listener = null
+        // The other activity's guide may have taken it already (launcher -> player).
+        if (LivePoll.listener === onLive) LivePoll.listener = null
     }
 
     /** Reads the lists and the pane's channels again from the stored copies. */
@@ -193,8 +292,11 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
                 if (!started) {
                     started = true
                     val ctx = Playing.ctx
-                    if (ctx != null && host.playingId() != null) nav.showPlaying(ctx) else nav.selected = startNode(l.isNotEmpty())
+                    // A link from outside has no context: Recientes holds it.
+                    if (ctx != null && host.playingId() != null) nav.showPlaying(ctx)
+                    else nav.selected = if (host.playingId() != null) Node.Recent else startNode(l.isNotEmpty())
                     renderTree(focus = nav.selected)
+                    landing = true
                     show(nav.selected, focus = true)
                 } else {
                     renderTree()
@@ -307,7 +409,7 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
             else -> ""
         }
         if (n == Node.Live) {
-            setRows(n, (live as? LiveState.Rows)?.rows.orEmpty(), focus)
+            setRows(n, (live as? LiveState.Rows)?.rows.orEmpty(), focusAsked = focus)
             return
         }
         val ticket = ++load
@@ -323,13 +425,19 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
             main.post {
                 if (ticket != load || nav.selected != n) return@post
                 recent = when_
-                setRows(n, r, focus)
+                setRows(n, r, focusAsked = focus)
             }
         }
     }
 
     /** poll: the same pane with new data; the cursor stays on its channel, wherever it moved. */
-    private fun setRows(n: Node, r: List<ChannelRow>, focus: Boolean, poll: Boolean = false) {
+    private fun setRows(n: Node, r: List<ChannelRow>, focusAsked: Boolean, pollAsked: Boolean = false) {
+        // Not once the viewer moved on: only while the tree cursor still sits on this pane's row.
+        val land = landing && r.isNotEmpty() && (focusAsked ||
+            (tree.hasFocus() && treeRows.getOrNull(tree.selectedItemPosition)?.node?.let { same(it, n) } == true))
+        if (r.isNotEmpty()) landing = false
+        val focus = focusAsked || land
+        val poll = pollAsked && !land
         val keep = if (shown == n) channels.selectedItemPosition.coerceAtLeast(0) else 0
         val selected = rows.getOrNull(keep)?.id.orEmpty()
         val top = channels.selectedView?.top ?: 0 // a poll keeps the row where it is on screen
@@ -360,10 +468,10 @@ class GuideView(private val activity: Activity, container: ViewGroup, private va
         LiveState.Nobody, is LiveState.Rows -> activity.getString(R.string.live_none)
     }
 
-    private fun onLive(l: LiveState, p: Map<String, Int>) {
+    private fun liveUpdate(l: LiveState, p: Map<String, Int>) {
         live = l
         peers = p
-        if (shown == Node.Live) setRows(Node.Live, (l as? LiveState.Rows)?.rows.orEmpty(), focus = false, poll = true)
+        if (shown == Node.Live) setRows(Node.Live, (l as? LiveState.Rows)?.rows.orEmpty(), focusAsked = false, pollAsked = true)
         else {
             channelAdapter.notifyDataSetChanged()
             details(channels.selectedItemPosition)

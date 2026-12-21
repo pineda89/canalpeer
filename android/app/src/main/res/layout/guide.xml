@@ -141,7 +141,7 @@
                 android:orientation="vertical"
                 android:padding="16dp">
 
-                <!-- The video goes here (Task 8); 16:9, set in code. For now the focused channel's logo and name. -->
+                <!-- 16:9, set in code. The focused channel's logo and name; the player lays its video over it. -->
                 <LinearLayout
                     android:id="@+id/guide_mini"
                     android:layout_width="match_parent"
@@ -178,13 +178,46 @@
                     android:textColor="@color/muted"
                     android:textSize="15sp" />
 
-                <!-- The player's controls, under the video (Task 8). -->
+                <!-- The player's controls, under the video, while something plays. -->
                 <LinearLayout
                     android:id="@+id/guide_controls"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
                     android:orientation="horizontal"
-                    android:visibility="gone" />
+                    android:visibility="gone">
+
+                    <ImageButton
+                        android:id="@+id/guide_play_pause"
+                        style="@style/GuideControl"
+                        android:contentDescription="@string/pause"
+                        android:src="@drawable/ic_pause" />
+
+                    <ImageButton
+                        android:id="@+id/guide_audio"
+                        style="@style/GuideControl"
+                        android:contentDescription="@string/audio_track"
+                        android:src="@drawable/ic_audio"
+                        android:visibility="gone" />
+
+                    <ImageButton
+                        android:id="@+id/guide_info_button"
+                        style="@style/GuideControl"
+                        android:contentDescription="@string/info_button"
+                        android:src="@drawable/ic_info" />
+
+                    <ImageButton
+                        android:id="@+id/guide_settings"
+                        style="@style/GuideControl"
+                        android:contentDescription="@string/settings"
+                        android:src="@drawable/ic_settings" />
+
+                    <ImageButton
+                        android:id="@+id/guide_stop"
+                        style="@style/GuideControl"
+                        android:contentDescription="@string/stop"
+                        android:src="@drawable/ic_back" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 

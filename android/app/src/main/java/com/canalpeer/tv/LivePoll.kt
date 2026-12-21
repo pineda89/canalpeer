@@ -20,6 +20,7 @@ object LivePoll {
     private val main = Handler(Looper.getMainLooper())
     private var resumed = 0
     private var busy = false
+    private var rerun = false // asked while busy: the answer in flight may have had no listener to parse for
     private var dir = ""
     private var cacheDir = ""
     private val tick = object : Runnable {
@@ -44,6 +45,7 @@ object LivePoll {
     }
 
     fun poll() {
+        if (busy) rerun = true
         if (busy || resumed == 0 || dir.isEmpty()) return
         busy = true
         thread {
@@ -54,6 +56,10 @@ object LivePoll {
             val p = o?.let { parsePeers(it) }
             main.post {
                 busy = false
+                if (rerun) {
+                    rerun = false
+                    return@post poll()
+                }
                 if (l != null && p != null) listener?.invoke(l, p)
                 // The first refresh lands within its 20 s budget: show it then, not at the next tick.
                 if (l is LiveState.Waiting && resumed > 0) main.postDelayed(again, WAITING_EVERY_MS)

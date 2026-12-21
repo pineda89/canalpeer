@@ -5,39 +5,55 @@
     android:layout_height="match_parent"
     android:background="#000000">
 
-    <androidx.media3.ui.PlayerView
-        android:id="@+id/player"
+    <!-- The guide, under the video: the video moves over its mini slot and is never
+         re-parented (that would recreate the surface and cut the picture). -->
+    <FrameLayout
+        android:id="@+id/guide_container"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:focusable="false"
-        app:use_controller="false" />
-
-    <TextView
-        android:id="@+id/status"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:layout_margin="24dp"
-        android:background="@drawable/status_bg"
-        android:fontFamily="@font/outfit"
-        android:gravity="center"
-        android:paddingHorizontal="18dp"
-        android:paddingVertical="12dp"
-        android:textColor="@color/text"
-        android:textSize="@dimen/status_text" />
-
-    <TextView
-        android:id="@+id/info"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginBottom="32dp"
-        android:background="@drawable/status_bg"
-        android:fontFamily="@font/outfit"
-        android:padding="12dp"
-        android:textColor="@color/muted"
-        android:textSize="@dimen/info_text"
+        android:background="@color/bg"
         android:visibility="gone" />
+
+    <!-- The video and its messages, which follow it into the mini. -->
+    <FrameLayout
+        android:id="@+id/video"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <androidx.media3.ui.PlayerView
+            android:id="@+id/player"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:focusable="false"
+            app:use_controller="false" />
+
+        <TextView
+            android:id="@+id/status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_margin="24dp"
+            android:background="@drawable/status_bg"
+            android:fontFamily="@font/outfit"
+            android:gravity="center"
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="12dp"
+            android:textColor="@color/text"
+            android:textSize="@dimen/status_text" />
+
+        <TextView
+            android:id="@+id/info"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="32dp"
+            android:background="@drawable/status_bg"
+            android:fontFamily="@font/outfit"
+            android:padding="12dp"
+            android:textColor="@color/muted"
+            android:textSize="@dimen/info_text"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <include layout="@layout/player_controls" />
 </FrameLayout>

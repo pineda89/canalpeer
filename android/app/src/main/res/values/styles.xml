@@ -20,6 +20,15 @@
         <item name="android:scaleType">fitCenter</item>
         <item name="android:background">@drawable/control_bg</item>
     </style>
+    <!-- The row under the guide's mini video: five fit its column on a 960dp TV. -->
+    <style name="GuideControl">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginEnd">8dp</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:background">@drawable/control_bg</item>
+    </style>
     <style name="ControlTime">
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">wrap_content</item>

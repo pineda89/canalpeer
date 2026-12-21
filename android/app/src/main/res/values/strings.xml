@@ -112,6 +112,7 @@
     <string name="guide_manage">Manage lists</string>
     <string name="guide_peers">%d peers</string>
     <string name="live_count">Live · %d</string>
+    <string name="zap_position">%1$d/%2$d · %3$s</string>
     <string name="live_waiting">Looking up %d channels…</string>
     <string name="live_no_data">No data from the trackers</string>
     <string name="live_none">No viewers</string>

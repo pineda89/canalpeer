@@ -72,25 +72,38 @@ func TestNoPeersConnectedKeepsReconnecting(t *testing.T) {
 }
 
 // Stale peers can fill the pool while the broadcast goes on elsewhere: a
-// stalled swarm is still replaced, slowly, with the status kept and no move to
-// WARP even when the fresh swarm finds no handshake.
-func TestStalledSwarmReplacedAtSlowPace(t *testing.T) {
+// stalled swarm is still replaced, at the slow pace, also when the fresh ones
+// find no peer at all. The session says "stalled" throughout and never moves
+// to WARP, then plays when bytes come.
+func TestStalledSessionReplacesSwarmsSlowlyUntilBytes(t *testing.T) {
 	h := stopped()
-	d := h.deps(100*time.Millisecond, time.Minute)
-	d.stoppedRestart = 300 * time.Millisecond
+	d := h.deps(50*time.Millisecond, time.Minute)
+	d.stoppedAfter = 150 * time.Millisecond
+	d.stoppedRestart = 400 * time.Millisecond
 	s := mustStart(t, d)
 	h.runner(t, 0).cfg.Out([]byte("a"))
 	waitPhase(t, s, "stalled")
-	n := h.swarms()
-	h.runner(t, n)
 	h.mu.Lock()
-	h.handshook = 0 // the fresh swarm meets the switch rule's conditions
+	h.gone, h.handshook = true, 0 // fresh swarms: no peer, no handshake, 30 dialled
 	h.mu.Unlock()
-	if st := s.Status(); st.Phase != "stalled" {
-		t.Fatalf("status %+v", st)
+	first := h.swarms()
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if st := s.Status(); st.Phase != "stalled" || st.Outbound != "direct" {
+			t.Fatalf("status %+v", st)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
-	time.Sleep(200 * time.Millisecond)
+	// 1.5 s at one swarm per 400 ms: 3 or 4 new ones (every stallAfter would be ~30).
+	if n := h.swarms() - first; n < 2 || n > 5 {
+		t.Fatalf("%d new swarms in 1.5 s", n)
+	}
 	if warpCalls, switches, _ := h.counts(); warpCalls != 0 || switches != 0 {
 		t.Fatalf("warp asked %d times, switched %d", warpCalls, switches)
 	}
+	h.mu.Lock()
+	h.gone = false
+	h.mu.Unlock()
+	h.runner(t, h.swarms()-1).cfg.Out([]byte("b"))
+	waitPhase(t, s, "playing")
 }

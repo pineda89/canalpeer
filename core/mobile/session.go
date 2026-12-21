@@ -59,7 +59,7 @@ type deps struct {
 	// Peers connected, no new piece advertised and no bytes this long: the
 	// broadcast stopped. The swarm is kept instead of restarted every stallAfter.
 	stoppedAfter time.Duration
-	// Stalled this long, the swarm is replaced anyway: its peers may be stale
+	// A swarm stalled this long since it started is replaced: its peers may be stale
 	// ones filling the pool while the broadcast goes on elsewhere.
 	stoppedRestart time.Duration
 
@@ -96,6 +96,7 @@ type Session struct {
 	lastWrite  atomic.Int64 // unix nanos of the last TS bytes, 0 = none yet
 	edge       int64        // the newest piece any swarm of the session advertised; run's goroutine only
 	edgeAt     time.Time    // when edge last moved
+	stalled    bool         // the broadcast stopped and nothing came since; run's goroutine only
 	meter      *rateMeter
 	up         upMeter
 
@@ -367,7 +368,6 @@ func (s *Session) run(ctx context.Context, id string) {
 	// One automatic move per session: the switch to WARP, or the way back from
 	// a remembered one. Never back and forth.
 	mayMove := true
-	quiet := false // the last swarm was replaced while stalled: no move for this one
 	for {
 		if s.lastWrite.Load() != 0 {
 			fromMemory = false // the way back is for a start that does not work
@@ -395,14 +395,13 @@ func (s *Session) run(ctx context.Context, id string) {
 		s.up.newSwarm()
 		rule := noRule
 		switch {
-		case !mayMove, quiet:
+		case !mayMove:
 		case !onWarp:
 			rule = switchRule
 		case fromMemory:
 			rule = backRule
 		}
 		v, w := s.watch(ctx, began, time.Now(), rule)
-		quiet = v == stillStalled
 		if v == unreachable && !onWarp {
 			s.d.switched(time.Now())
 			dialer, onWarp, mayMove = w, true, false
@@ -428,10 +427,9 @@ func (s *Session) run(ctx context.Context, id string) {
 type verdict int
 
 const (
-	ended        verdict = iota // the session ended or gave up
-	stalled                     // no bytes for stallAfter: replace the swarm
-	unreachable                 // the switch rule held: peers listed, none answering
-	stillStalled                // stalled for stoppedRestart: replace the swarm, keep the status
+	ended       verdict = iota // the session ended or gave up
+	stalled                    // no bytes for stallAfter: replace the swarm
+	unreachable                // the switch rule held: peers listed, none answering
 )
 
 // Which automatic move watch looks out for.
@@ -459,11 +457,11 @@ type bringUp struct {
 func (s *Session) watch(ctx context.Context, began, swarmStart time.Time, rule moveRule) (verdict, ace.Dialer) {
 	tick := time.NewTicker(min(time.Second, s.d.stallAfter/4))
 	defer tick.Stop()
-	var warp chan bringUp   // set while WARP comes up
-	var retryAt time.Time   // after a failed bring-up, when to ask again
-	var stalledAt time.Time // this swarm was first seen stalled
+	var warp chan bringUp // set while WARP comes up
+	var retryAt time.Time // after a failed bring-up, when to ask again
 	nothingYet := func() bool {
-		return s.lastWrite.Load() < swarmStart.UnixNano() && s.sw.Stats().Handshook == 0
+		// A stopped broadcast is no reason to move.
+		return !s.stalled && s.lastWrite.Load() < swarmStart.UnixNano() && s.sw.Stats().Handshook == 0
 	}
 	for {
 		select {
@@ -517,20 +515,20 @@ func (s *Session) watch(ctx context.Context, began, swarmStart time.Time, rule m
 			log.Printf("canalpeer phase=%s edge=%d front=%d skips=%d bytes=%d peers=%d pending=%d",
 				s.Status().Phase, ss.Edge, ss.Front, ss.Skips, ss.BytesWritten, ss.Connected, ss.Pending)
 		}
-		// The broadcast stopped: its peers answer but have nothing new. This
-		// swarm re-announces by itself; a new one every stallAfter would only
-		// redial the same peers. Bytes resume playing; a moving edge or no peer
-		// left falls through to the restart below.
-		if ss.Connected > 0 && now.Sub(lastAt) >= s.d.stoppedAfter && now.Sub(s.edgeAt) >= s.d.stoppedAfter {
+		// The broadcast stopped: its peers answer but have nothing new. A
+		// new swarm every stallAfter would only redial the same peers, so the
+		// swarm is replaced every stoppedRestart instead (stale peers can fill
+		// its pool), and the session keeps saying so, peers or not, until
+		// bytes come or the edge moves.
+		if (ss.Connected > 0 || s.stalled) && now.Sub(lastAt) >= s.d.stoppedAfter && now.Sub(s.edgeAt) >= s.d.stoppedAfter {
+			s.stalled = true
 			s.set("stalled", "")
-			if stalledAt.IsZero() {
-				stalledAt = now
-			} else if now.Sub(stalledAt) >= s.d.stoppedRestart {
-				return stillStalled, nil
+			if now.Sub(swarmStart) >= s.d.stoppedRestart {
+				return stalled, nil
 			}
 			continue
 		}
-		stalledAt = time.Time{}
+		s.stalled = false
 		if lastAt.After(swarmStart) {
 			s.set("playing", "")
 		}

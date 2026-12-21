@@ -42,7 +42,7 @@ func openLists(dataDir string) (*lists.Store, error) {
 	}
 	s := lists.Open(dataDir)
 	if !listReportOff.Load() {
-		s.Report = func(u string) { listReport(dataDir, u) }
+		s.Report = func(u string) error { return listReport(dataDir, u) }
 	}
 	return s, nil
 }

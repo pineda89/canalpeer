@@ -7,22 +7,28 @@ import (
 	"net/http/httptest"
 	"slices"
 	"testing"
+	"time"
 )
 
 // Tests never report their lists to canalpeer.com.
-func init() { listReport = func(string, string) {} }
+func init() { listReport = func(string, string) error { return nil } }
 
 func TestListsAddReportsURL(t *testing.T) {
-	var got []string
-	listReport = func(dir, u string) { got = append(got, dir+" "+u) }
-	t.Cleanup(func() { listReport = func(string, string) {} })
+	sent := make(chan string, 4)
+	listReport = func(dir, u string) error { sent <- dir + " " + u; return nil }
+	t.Cleanup(func() { listReport = func(string, string) error { return nil } })
 	dir := t.TempDir()
 	u := listServer(t).URL + "/l.m3u"
 	if _, err := ListsAdd(dir, u, ""); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{dir + " " + u}; !slices.Equal(got, want) {
-		t.Fatalf("reported %q, want %q", got, want)
+	select {
+	case got := <-sent:
+		if want := dir + " " + u; got != want {
+			t.Fatalf("reported %q, want %q", got, want)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("not reported")
 	}
 }
 
@@ -168,9 +174,9 @@ func TestListsEditErrorCodes(t *testing.T) {
 
 func TestSetListReportOffSendsNothing(t *testing.T) {
 	called := false
-	listReport = func(string, string) { called = true }
+	listReport = func(string, string) error { called = true; return nil }
 	SetListReport(false)
-	t.Cleanup(func() { listReport = func(string, string) {}; SetListReport(true) })
+	t.Cleanup(func() { listReport = func(string, string) error { return nil }; SetListReport(true) })
 	if _, err := ListsAdd(t.TempDir(), listServer(t).URL+"/l.m3u", ""); err != nil {
 		t.Fatal(err)
 	}

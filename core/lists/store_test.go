@@ -378,22 +378,26 @@ func TestReportOnAddAndDaily(t *testing.T) {
 	s, w, c := newStore(t)
 	ctx := context.Background()
 	var sent []string
-	s.Report = func(u string) { sent = append(sent, u) }
+	s.Report = func(u string) error { sent = append(sent, u); return nil }
 	w.set("https://p", w3u("https://n1"))
 	w.set("https://n1", m3u("A|G|1"))
 	s.Add(ctx, "https://p", "")
+	s.reports.Wait()
 	if len(sent) == 0 || sent[0] != "https://p" {
 		t.Fatalf("on add: %v", sent)
 	}
 	sent = nil
 	c.t = t0.Add(23 * time.Hour)
 	s.RefreshStale(ctx)
+	s.reports.Wait()
 	if len(sent) != 0 {
 		t.Fatalf("at +23h: %v", sent)
 	}
 	c.t = t0.Add(25 * time.Hour)
 	s.RefreshStale(ctx)
+	s.reports.Wait()
 	s.RefreshStale(ctx)
+	s.reports.Wait()
 	if want := []string{"https://p", "https://n1"}; !reflect.DeepEqual(sent, want) {
 		t.Fatalf("at +25h: %v", sent)
 	}
@@ -403,23 +407,59 @@ func TestReportedSurvivesReopen(t *testing.T) {
 	s, w, c := newStore(t)
 	ctx := context.Background()
 	var sent []string
-	s.Report = func(u string) { sent = append(sent, u) }
+	s.Report = func(u string) error { sent = append(sent, u); return nil }
 	w.set("https://a", m3u("A|G|1"))
 	s.Add(ctx, "https://a", "")
+	s.reports.Wait()
 	sent = nil
 	c.t = t0.Add(23 * time.Hour)
-	reopen(s).RefreshStale(ctx)
+	r := reopen(s)
+	r.RefreshStale(ctx)
+	r.reports.Wait()
 	if len(sent) != 0 {
 		t.Fatalf("at +23h: %v", sent)
 	}
 	c.t = t0.Add(25 * time.Hour)
-	reopen(s).RefreshStale(ctx)
+	r = reopen(s)
+	r.RefreshStale(ctx)
+	r.reports.Wait()
 	if len(sent) != 1 {
 		t.Fatalf("at +25h: %v", sent)
 	}
 	b, _ := json.Marshal(s.Lists())
 	if strings.Contains(string(b), "reported") {
 		t.Fatalf("JSON leaks reported: %s", b)
+	}
+}
+
+func TestReportRetriesUntilSent(t *testing.T) {
+	s, w, c := newStore(t)
+	ctx := context.Background()
+	var sent []string
+	fail := true
+	s.Report = func(u string) error {
+		sent = append(sent, u)
+		if fail {
+			return errors.New("down")
+		}
+		return nil
+	}
+	w.set("https://a", m3u("A|G|1"))
+	s.Add(ctx, "https://a", "")
+	s.reports.Wait()
+	c.t = t0.Add(time.Minute)
+	s.RefreshStale(ctx)
+	s.reports.Wait()
+	if len(sent) != 2 {
+		t.Fatalf("a failed send is retried at once: %v", sent)
+	}
+	fail = false
+	s.RefreshStale(ctx)
+	s.reports.Wait()
+	s.RefreshStale(ctx)
+	s.reports.Wait()
+	if len(sent) != 3 {
+		t.Fatalf("after a good send, nothing until the next day: %v", sent)
 	}
 }
 
@@ -450,12 +490,13 @@ func TestEditURLRefetchesInPlace(t *testing.T) {
 	s, w, c := newStore(t)
 	ctx := context.Background()
 	var sent []string
-	s.Report = func(u string) { sent = append(sent, u) }
+	s.Report = func(u string) error { sent = append(sent, u); return nil }
 	w.set("https://a", w3u("https://gone"))
 	w.set("https://b", m3u("B|G|2"))
 	w.set("https://c", m3u("C|G|3", "D|G|4"))
 	a, _ := s.Add(ctx, "https://a", "A")
 	b, _ := s.Add(ctx, "https://b", "B")
+	s.reports.Wait()
 	if len(a.Broken) != 1 {
 		t.Fatalf("a = %+v", a)
 	}
@@ -466,6 +507,7 @@ func TestEditURLRefetchesInPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.reports.Wait()
 	ls := reopen(s).Lists()
 	if len(ls) != 2 || ls[0].ID != listID("https://c") || ls[1].ID != b.ID || got.ID != ls[0].ID || got.Name != "C" || got.Channels != 2 {
 		t.Fatalf("lists = %+v, got %+v", ls, got)

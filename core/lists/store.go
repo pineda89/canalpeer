@@ -87,10 +87,13 @@ type Row struct {
 // Store keeps the user's lists in Dir: the index and the last good copy of
 // each list. Views only read the copies; only Add and Refresh download.
 type Store struct {
-	Dir    string
-	Now    func() time.Time
-	Fetch  func(context.Context, string) (string, error)
-	Report func(url string)
+	Dir   string
+	Now   func() time.Time
+	Fetch func(context.Context, string) (string, error)
+	// Report sends one list URL and blocks; nil means it needs no resend.
+	Report func(url string) error
+
+	reports sync.WaitGroup // sends in flight, for tests
 }
 
 // Open returns the store of the app data directory.
@@ -100,6 +103,9 @@ func Open(dataDir string) *Store {
 
 // indexMu guards the index: every mobile call opens its own Store.
 var indexMu sync.Mutex
+
+// reporting holds the lists being reported now (Dir + id), under indexMu.
+var reporting = map[string]bool{}
 
 // parse is a test hook.
 var parse = Parse
@@ -463,29 +469,44 @@ func (s *Store) RefreshStale(ctx context.Context) {
 	}
 }
 
-// report sends list id and its nested lists to Report, at most once a day.
+// report sends list id and its nested lists to Report in the background, at
+// most once a day. The day starts only once every send went through, so a
+// failed one is tried again the next time report runs.
 func (s *Store) report(id string) {
 	if s.Report == nil {
 		return
 	}
+	key := s.Dir + "\x00" + id
 	indexMu.Lock()
 	recs := s.readIndex()
 	i := find(recs, id)
-	now := s.Now()
-	if i < 0 || now.Sub(time.Unix(recs[i].Reported, 0)) < reportEvery {
+	if i < 0 || reporting[key] || s.Now().Sub(time.Unix(recs[i].Reported, 0)) < reportEvery {
 		indexMu.Unlock()
 		return
 	}
-	recs[i].Reported = now.Unix()
-	if s.writeIndex(recs) != nil {
-		indexMu.Unlock()
-		return
-	}
-	urls := append([]string{recs[i].URL}, recs[i].Nested...)
+	reporting[key] = true
+	url := recs[i].URL
+	urls := append([]string{url}, recs[i].Nested...)
 	indexMu.Unlock()
-	for _, u := range urls {
-		s.Report(u)
-	}
+	s.reports.Add(1)
+	go func() {
+		defer s.reports.Done()
+		ok := true
+		for _, u := range urls {
+			if s.Report(u) != nil {
+				ok = false
+			}
+		}
+		indexMu.Lock()
+		defer indexMu.Unlock()
+		delete(reporting, key)
+		recs := s.readIndex()
+		// shortcut: an edit during the send keeps its own record; only the same URL is marked.
+		if i := find(recs, id); ok && i >= 0 && recs[i].URL == url {
+			recs[i].Reported = s.Now().Unix()
+			s.writeIndex(recs)
+		}
+	}()
 }
 
 // copies are the parsed copies of a list and of the lists it points to.

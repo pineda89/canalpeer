@@ -55,20 +55,40 @@ func desc(ih byte, trackers ...string) ace.Descriptor {
 }
 
 type liveResult struct {
-	Channels []lists.Row `json:"channels"`
-	NoData   bool        `json:"noData"`
-	Waiting  int         `json:"waiting"`
-	State    string      `json:"state"`
+	Channels []lists.Row    `json:"channels"`
+	Peers    map[string]int `json:"peers"`
+	NoData   bool           `json:"noData"`
+	Waiting  int            `json:"waiting"`
+	State    string         `json:"state"`
 }
 
-func runLive(t *testing.T, dir string, d liveDeps) liveResult {
+// readLive is one Live call: the cached snapshot, a refresh maybe started.
+func readLive(t *testing.T, dir string, d liveDeps) liveResult {
 	t.Helper()
 	var r liveResult
 	out := live(dir, d)
-	if err := json.Unmarshal([]byte(out), &r); err != nil || r.Channels == nil {
+	if err := json.Unmarshal([]byte(out), &r); err != nil || r.Channels == nil || r.Peers == nil {
 		t.Fatalf("bad JSON %s: %v", out, err)
 	}
 	return r
+}
+
+// restart drops the process's cache of dir: the next Live loads the file.
+func restart(dir string) {
+	liveCachesMu.Lock()
+	delete(liveCaches, dir)
+	liveCachesMu.Unlock()
+}
+
+// runLive checks every channel afresh: an empty cache, one refresh, and the
+// snapshot it leaves.
+func runLive(t *testing.T, dir string, d liveDeps) liveResult {
+	t.Helper()
+	restart(dir)
+	os.Remove(filepath.Join(dir, liveFile))
+	readLive(t, dir, d)
+	cacheFor(dir).refreshing.Wait()
+	return readLive(t, dir, d)
 }
 
 // fakeLive answers scrapes with peers[infohash first byte].
@@ -87,6 +107,7 @@ func fakeLive(local map[string]ace.Descriptor, peers map[byte]int) liveDeps {
 			return d, ok
 		},
 		queue:   func(string) {},
+		now:     time.Now,
 		budget:  5 * time.Second,
 		request: liveRequest,
 		udp:     2*ace.TrackerTimeout + time.Second,
@@ -471,5 +492,172 @@ func TestLiveDeadUDPTrackerLeavesAnnounceBudget(t *testing.T) {
 	}
 	if e := time.Since(start); e > d.budget {
 		t.Fatalf("took %v", e)
+	}
+}
+
+// writeCounts stores a cache file as a previous run left it.
+func writeCounts(t *testing.T, dir string, counts map[string]peerCount) {
+	t.Helper()
+	b, _ := json.Marshal(counts)
+	if err := os.WriteFile(filepath.Join(dir, liveFile), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readCounts(t *testing.T, dir string) map[string]peerCount {
+	t.Helper()
+	var m map[string]peerCount
+	b, err := os.ReadFile(filepath.Join(dir, liveFile))
+	if err != nil || json.Unmarshal(b, &m) != nil {
+		t.Fatalf("cache file: %v %s", err, b)
+	}
+	return m
+}
+
+func TestLiveCachedAfterRestart(t *testing.T) {
+	dir := listsDir(t, m3u("A="+cid(1), "B="+cid(2)))
+	local := map[string]ace.Descriptor{cid(1): desc(1, "udp://t/announce"), cid(2): desc(2, "udp://t/announce")}
+	runLive(t, dir, fakeLive(local, map[byte]int{1: 7}))
+	restart(dir)
+	d := fakeLive(local, nil)
+	d.scrape = func(context.Context, string, [][20]byte) ([]int, error) {
+		t.Error("fresh channels scraped")
+		return nil, nil
+	}
+	start := time.Now()
+	r := readLive(t, dir, d)
+	if time.Since(start) > 500*time.Millisecond || r.State != "rows" || len(r.Channels) != 1 || r.Channels[0].Peers != 7 {
+		t.Fatalf("%v %+v", time.Since(start), r)
+	}
+	if p, ok := r.Peers[cid(2)]; !ok || p != 0 {
+		t.Fatalf("checked with nobody is 0, not unknown: %+v", r.Peers)
+	}
+	cacheFor(dir).refreshing.Wait()
+}
+
+func TestLiveRefreshesDueStalestFirst(t *testing.T) {
+	dir := listsDir(t, m3u("Fresh="+cid(1), "Old="+cid(2), "Never="+cid(3), "Older="+cid(4)))
+	now := time.Now()
+	writeCounts(t, dir, map[string]peerCount{
+		cid(1): {Peers: 1, At: now.Add(-10 * time.Minute).Unix()},
+		cid(2): {Peers: 2, At: now.Add(-26 * time.Minute).Unix()},
+		cid(4): {Peers: 4, At: now.Add(-40 * time.Minute).Unix()},
+	})
+	local := map[string]ace.Descriptor{}
+	for i := 1; i <= 4; i++ {
+		local[cid(i)] = desc(byte(i), "udp://t/announce")
+	}
+	d := fakeLive(local, nil)
+	var got [][20]byte
+	d.scrape = func(_ context.Context, _ string, hs [][20]byte) ([]int, error) {
+		got = hs
+		return []int{30, 40, 20}, nil
+	}
+	if r := readLive(t, dir, d); r.State != "rows" || len(r.Channels) != 3 || r.Channels[0].Peers != 4 {
+		t.Fatalf("cached first: %+v", r)
+	}
+	cacheFor(dir).refreshing.Wait()
+	if len(got) != 3 || got[0][0] != 3 || got[1][0] != 4 || got[2][0] != 2 {
+		t.Fatalf("scraped %v, want never, older, old", got)
+	}
+	r := readLive(t, dir, d)
+	if r.Peers[cid(1)] != 1 || r.Peers[cid(3)] != 30 || r.Peers[cid(4)] != 40 || r.Peers[cid(2)] != 20 {
+		t.Fatalf("%+v", r.Peers)
+	}
+}
+
+func TestLiveSingleFlight(t *testing.T) {
+	dir := listsDir(t, m3u("A="+cid(1)))
+	d := fakeLive(map[string]ace.Descriptor{cid(1): desc(1, "udp://t/announce")}, nil)
+	release := make(chan struct{})
+	var calls atomic.Int32
+	d.scrape = func(context.Context, string, [][20]byte) ([]int, error) {
+		calls.Add(1)
+		<-release
+		return []int{3}, nil
+	}
+	for range 2 {
+		if r := readLive(t, dir, d); r.State != "waiting" || r.Waiting != 1 {
+			t.Fatalf("%+v", r)
+		}
+	}
+	close(release)
+	cacheFor(dir).refreshing.Wait()
+	if calls.Load() != 1 {
+		t.Fatalf("%d refreshes", calls.Load())
+	}
+	if r := readLive(t, dir, d); r.State != "rows" {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestLiveFailedCheckKeepsOldValue(t *testing.T) {
+	dir := listsDir(t, m3u("A="+cid(1)))
+	old := time.Now().Add(-time.Hour).Unix()
+	writeCounts(t, dir, map[string]peerCount{cid(1): {Peers: 5, At: old}, cid(9): {Peers: 9, At: old}})
+	d := fakeLive(map[string]ace.Descriptor{cid(1): desc(1, "udp://t/announce")}, nil)
+	d.scrape = func(context.Context, string, [][20]byte) ([]int, error) { return nil, errors.New("down") }
+	readLive(t, dir, d)
+	cacheFor(dir).refreshing.Wait()
+	m := readCounts(t, dir)
+	if len(m) != 1 || m[cid(1)] != (peerCount{Peers: 5, At: old}) {
+		t.Fatalf("want the old A only (unlisted id pruned): %+v", m)
+	}
+	if r := readLive(t, dir, d); r.State != "rows" || r.Channels[0].Peers != 5 {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestLiveUnknownIsAbsent(t *testing.T) {
+	dir := listsDir(t, m3u("A="+cid(1), "B="+cid(2)))
+	r := runLive(t, dir, fakeLive(map[string]ace.Descriptor{cid(1): desc(1, "udp://t/announce")}, map[byte]int{1: 0}))
+	if p, ok := r.Peers[cid(1)]; !ok || p != 0 || len(r.Peers) != 1 {
+		t.Fatalf("%+v", r.Peers)
+	}
+}
+
+func TestLiveCorruptCacheIsEmpty(t *testing.T) {
+	dir := listsDir(t, m3u("A="+cid(1)))
+	if err := os.WriteFile(filepath.Join(dir, liveFile), []byte(`{"x":{"p":`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d := fakeLive(map[string]ace.Descriptor{cid(1): desc(1, "udp://t/announce")}, map[byte]int{1: 2})
+	if r := readLive(t, dir, d); r.State != "waiting" || len(r.Peers) != 0 {
+		t.Fatalf("%+v", r)
+	}
+	cacheFor(dir).refreshing.Wait()
+	if m := readCounts(t, dir); m[cid(1)].Peers != 2 {
+		t.Fatalf("%+v", m)
+	}
+	if m, _ := filepath.Glob(filepath.Join(dir, "live-*.tmp")); len(m) != 0 {
+		t.Fatalf("temp left: %v", m)
+	}
+}
+
+// A channel the refresh could not check waits liveFresh, unless the
+// background resolver finds its descriptor first.
+func TestLiveUncheckableNotRetriedEachPoll(t *testing.T) {
+	dir := listsDir(t, m3u("A="+cid(1)))
+	local := map[string]ace.Descriptor{}
+	d := fakeLive(local, nil)
+	var looked atomic.Int32
+	d.local = func(id string) (ace.Descriptor, bool) {
+		looked.Add(1)
+		v, ok := local[id]
+		return v, ok
+	}
+	for range 2 {
+		readLive(t, dir, d)
+		cacheFor(dir).refreshing.Wait()
+	}
+	if looked.Load() != 1 {
+		t.Fatalf("looked up %d times", looked.Load())
+	}
+	local[cid(1)] = desc(1, "udp://t/announce")
+	resolved(cid(1))
+	readLive(t, dir, d)
+	cacheFor(dir).refreshing.Wait()
+	if looked.Load() != 2 {
+		t.Fatalf("resolved id not checked: %d", looked.Load())
 	}
 }

@@ -5,7 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -24,7 +27,9 @@ const (
 	livePace        = 3 * time.Second  // background resolution: one id at most this often
 	liveConcurrency = 4                // trackers scraped, or channels announced, at once
 	announceWant    = 200
-	liveAnnounceCap = 50 // announces per Live call, when scrapes fail
+	liveAnnounceCap = 50               // announces per refresh, when scrapes fail
+	liveFresh       = 25 * time.Minute // a channel checked longer ago is due again
+	liveFile        = "live.json"
 )
 
 type liveDeps struct {
@@ -32,6 +37,7 @@ type liveDeps struct {
 	announce func(ctx context.Context, tracker string, hash [20]byte) (int, error)
 	local    func(id string) (ace.Descriptor, bool)
 	queue    func(id string)
+	now      func() time.Time
 	budget   time.Duration
 	request  time.Duration // HTTP request cap
 	udp      time.Duration // UDP request cap
@@ -47,13 +53,16 @@ var bgCacheDir atomic.Value
 var bg = newBackground(livePace, func(ctx context.Context, id string) error {
 	dir, _ := bgCacheDir.Load().(string)
 	_, err := newChain(dir).offline(ctx, id)
+	if err == nil {
+		resolved(id)
+	}
 	return err
 })
 
 func liveDefaults(cacheDir string) liveDeps {
 	bgCacheDir.Store(cacheDir)
 	rc := newChain(cacheDir)
-	idx := rc.archiveIndex()
+	idx := sync.OnceValue(rc.archiveIndex) // decoding the archives is costly: only when a refresh looks up an id
 	return liveDeps{
 		scrape: func(ctx context.Context, tracker string, hashes [][20]byte) ([]int, error) {
 			return ace.Scrape(ctx, route.Dialer(), tracker, hashes)
@@ -62,8 +71,9 @@ func liveDefaults(cacheDir string) liveDeps {
 			peers, err := ace.Announce(ctx, route.Dialer(), tracker, hash, ace.NewPeerID(), 0, announceWant)
 			return len(peers), err
 		},
-		local:   func(id string) (ace.Descriptor, bool) { return rc.local(idx, id) },
+		local:   func(id string) (ace.Descriptor, bool) { return rc.local(idx(), id) },
 		queue:   bg.add,
+		now:     time.Now,
 		budget:  liveBudget,
 		request: liveRequest,
 		udp:     2*ace.TrackerTimeout + time.Second, // one lost packet is retried
@@ -72,48 +82,198 @@ func liveDefaults(cacheDir string) liveDeps {
 }
 
 // Live ranks the channels of the user's lists by the peers their trackers
-// report: {"channels": [{"id", "name", "logo", "peers"}...], "noData",
-// "waiting", "state"}. Only channels with peers are listed, most first; noData means
-// no tracker answered at all; waiting counts channels without a descriptor
-// yet, which are resolved in the background. state is what the screen says:
-// "rows", "noData", "waiting" (never "nobody" while resolving) or "nobody".
-// It blocks up to 20 s: call it
-// off the main thread.
+// last reported: {"channels": [{"id", "name", "logo", "peers"}...], "peers":
+// {id: n}, "noData", "waiting", "state"}. channels are those with peers, most
+// first; peers holds every checked channel (absent = never checked, 0 =
+// nobody). It answers at once from the cache (dataDir/live.json) and, when a
+// channel was last checked more than liveFresh ago, starts one refresh in the
+// background: the apps poll it while on screen, so nothing refreshes behind
+// them. noData means the last refresh got no tracker answer; waiting counts
+// the channels being checked, or left without a descriptor (resolved in the
+// background). state is what the screen says: "rows", "noData", "waiting"
+// (only while nothing is cached) or "nobody".
 func Live(dataDir, cacheDir string) string {
 	return live(dataDir, liveDefaults(cacheDir))
 }
 
-func live(dataDir string, deps liveDeps) string {
-	type channel struct {
-		row lists.Row
-		d   ace.Descriptor
+// peerCount is a channel's peers at its last answered check (unix seconds).
+type peerCount struct {
+	Peers int   `json:"p"`
+	At    int64 `json:"at"`
+}
+
+// liveCache is a data dir's peer counts, read from its file once per process.
+type liveCache struct {
+	dir        string
+	refreshing sync.WaitGroup // tests wait for the refresh with it
+	mu         sync.Mutex
+	counts     map[string]peerCount
+	tried      map[string]int64 // unix seconds of the last refresh that took the id, answered or not
+	running    bool
+	noData     bool // the last refresh with channels to check got no answer
+	waiting    int
+}
+
+var (
+	liveCachesMu sync.Mutex
+	liveCaches   = map[string]*liveCache{}
+)
+
+func cacheFor(dir string) *liveCache {
+	liveCachesMu.Lock()
+	defer liveCachesMu.Unlock()
+	c := liveCaches[dir]
+	if c == nil {
+		c = &liveCache{dir: dir, counts: map[string]peerCount{}, tried: map[string]int64{}}
+		var m map[string]peerCount
+		if b, err := os.ReadFile(filepath.Join(dir, liveFile)); err == nil && json.Unmarshal(b, &m) == nil && m != nil {
+			c.counts = m
+		}
+		liveCaches[dir] = c
 	}
-	var chans []channel
-	waiting := 0
-	if s, err := openLists(dataDir); err == nil {
-		for _, r := range s.All() {
-			d, ok := deps.local(r.ID)
-			if !ok {
-				waiting++
-				deps.queue(r.ID)
-				continue
-			}
-			if d.Torrent == nil {
-				chans = append(chans, channel{row: r, d: d})
-			}
+	return c
+}
+
+// resolved makes id due at the next poll: it had no descriptor when tried.
+func resolved(id string) {
+	liveCachesMu.Lock()
+	defer liveCachesMu.Unlock()
+	for _, c := range liveCaches {
+		c.mu.Lock()
+		if _, ok := c.counts[id]; !ok {
+			delete(c.tried, id)
+		}
+		c.mu.Unlock()
+	}
+}
+
+func live(dataDir string, deps liveDeps) string {
+	out := struct {
+		Channels []lists.Row    `json:"channels"`
+		Peers    map[string]int `json:"peers"`
+		NoData   bool           `json:"noData"`
+		Waiting  int            `json:"waiting"`
+		State    string         `json:"state"`
+	}{Channels: []lists.Row{}, Peers: map[string]int{}, State: "nobody"}
+	s, err := openLists(dataDir)
+	if err != nil {
+		b, _ := json.Marshal(out)
+		return string(b)
+	}
+	rows := s.All()
+	c := cacheFor(dataDir)
+	now := deps.now().Unix()
+	stale := now - int64(liveFresh/time.Second)
+
+	c.mu.Lock()
+	var due []string
+	for _, r := range rows {
+		pc, ok := c.counts[r.ID]
+		if max(pc.At, c.tried[r.ID]) < stale {
+			due = append(due, r.ID)
+		}
+		if !ok {
+			continue
+		}
+		out.Peers[r.ID] = pc.Peers
+		if pc.Peers > 0 {
+			r.Peers = pc.Peers
+			out.Channels = append(out.Channels, r)
 		}
 	}
+	if len(due) > 0 && !c.running {
+		// Stalest first, never checked before all: the announce cap goes to them.
+		slices.SortStableFunc(due, func(a, b string) int { return cmp.Compare(c.counts[a].At, c.counts[b].At) })
+		for _, id := range due {
+			c.tried[id] = now
+		}
+		c.running = true
+		c.waiting = len(due)
+		c.refreshing.Add(1)
+		go c.refresh(rows, due, now, deps)
+	}
+	out.NoData, out.Waiting = c.noData, c.waiting
+	c.mu.Unlock()
 
+	slices.SortStableFunc(out.Channels, func(a, b lists.Row) int { return cmp.Compare(b.Peers, a.Peers) })
+	switch {
+	case len(out.Channels) > 0:
+		out.State = "rows"
+	case len(out.Peers) > 0:
+		out.State = "nobody"
+	case out.NoData:
+		out.State = "noData"
+	case out.Waiting > 0:
+		out.State = "waiting"
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
+
+// refresh checks the due ids, keeps the answers with their time, drops the
+// ids no longer in rows, and writes the file once.
+func (c *liveCache) refresh(rows []lists.Row, due []string, now int64, deps liveDeps) {
+	defer c.refreshing.Done()
+	var ids []string
+	var descs []ace.Descriptor
+	pending := 0
+	for _, id := range due {
+		d, ok := deps.local(id)
+		if !ok {
+			pending++
+			deps.queue(id)
+			continue
+		}
+		if d.Torrent == nil {
+			ids = append(ids, id)
+			descs = append(descs, d)
+		}
+	}
+	peers, answered := check(descs, deps)
+
+	listed := map[string]bool{}
+	for _, r := range rows {
+		listed[r.ID] = true
+	}
+	c.mu.Lock()
+	for i, id := range ids {
+		if answered[i] {
+			c.counts[id] = peerCount{Peers: peers[i], At: now}
+		}
+	}
+	for id := range c.counts {
+		if !listed[id] {
+			delete(c.counts, id)
+		}
+	}
+	if len(ids) > 0 {
+		c.noData = !slices.Contains(answered, true)
+	}
+	c.waiting = pending
+	b, _ := json.Marshal(c.counts)
+	c.mu.Unlock()
+
+	if err := writeAtomic(c.dir, liveFile, b); err != nil {
+		log.Print("live: ", err)
+	}
+	c.mu.Lock()
+	c.running = false // only now: two refreshes never write at once
+	c.mu.Unlock()
+}
+
+// check asks the trackers for the peers of each descriptor, within the
+// budget: scrapes first, then announces for what they left unanswered.
+func check(descs []ace.Descriptor, deps liveDeps) (peers []int, answered []bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), deps.budget)
 	defer cancel()
 	var mu sync.Mutex // guards peers and answered: workers may outlive the budget
-	peers := make([]int, len(chans))
-	answered := make([]bool, len(chans))
+	peers = make([]int, len(descs))
+	answered = make([]bool, len(descs))
 
 	byTracker := map[string][]int{}
 	var trackers []string
-	for i, c := range chans {
-		for _, t := range c.d.Trackers {
+	for i, d := range descs {
+		for _, t := range d.Trackers {
 			if byTracker[t] == nil {
 				trackers = append(trackers, t)
 			}
@@ -126,7 +286,7 @@ func live(dataDir string, deps liveDeps) string {
 		idx := byTracker[trackers[n]]
 		hashes := make([][20]byte, len(idx))
 		for j, i := range idx {
-			hashes[j] = chans[i].d.InfoHash
+			hashes[j] = descs[i].InfoHash
 		}
 		rctx, rcancel := deps.limit(sctx, trackers[n])
 		defer rcancel()
@@ -143,12 +303,12 @@ func live(dataDir string, deps liveDeps) string {
 	})
 
 	// A tracker that does not scrape may still announce: the first
-	// liveAnnounceCap unanswered channels, in list order, one at a time per
+	// liveAnnounceCap unanswered channels, stalest first, one at a time per
 	// tracker, and none more on a tracker once one failed.
 	mu.Lock()
 	var retry []int
 	for i, ok := range answered {
-		if !ok && len(chans[i].d.Trackers) > 0 && len(retry) < liveAnnounceCap {
+		if !ok && len(descs[i].Trackers) > 0 && len(retry) < liveAnnounceCap {
 			retry = append(retry, i)
 		}
 	}
@@ -156,7 +316,7 @@ func live(dataDir string, deps liveDeps) string {
 	byAnnounce := map[string][]int{}
 	var announceTo []string
 	for _, i := range retry {
-		t := announceTracker(chans[i].d.Trackers)
+		t := announceTracker(descs[i].Trackers)
 		if byAnnounce[t] == nil {
 			announceTo = append(announceTo, t)
 		}
@@ -165,7 +325,7 @@ func live(dataDir string, deps liveDeps) string {
 	parallel(ctx, len(announceTo), func(n int) {
 		for _, i := range byAnnounce[announceTo[n]] {
 			rctx, rcancel := deps.limit(ctx, announceTo[n])
-			count, err := deps.announce(rctx, announceTo[n], chans[i].d.InfoHash)
+			count, err := deps.announce(rctx, announceTo[n], descs[i].InfoHash)
 			rcancel()
 			if err != nil {
 				return
@@ -179,31 +339,7 @@ func live(dataDir string, deps liveDeps) string {
 
 	mu.Lock()
 	defer mu.Unlock()
-	out := struct {
-		Channels []lists.Row `json:"channels"`
-		NoData   bool        `json:"noData"`
-		Waiting  int         `json:"waiting"`
-		State    string      `json:"state"`
-	}{Channels: []lists.Row{}, NoData: len(chans) > 0 && !slices.Contains(answered, true), Waiting: waiting}
-	for i, c := range chans {
-		if peers[i] > 0 {
-			c.row.Peers = peers[i]
-			out.Channels = append(out.Channels, c.row)
-		}
-	}
-	slices.SortStableFunc(out.Channels, func(a, b lists.Row) int { return cmp.Compare(b.Peers, a.Peers) })
-	switch {
-	case len(out.Channels) > 0:
-		out.State = "rows"
-	case out.NoData:
-		out.State = "noData"
-	case waiting > 0:
-		out.State = "waiting"
-	default:
-		out.State = "nobody"
-	}
-	b, _ := json.Marshal(out)
-	return string(b)
+	return slices.Clone(peers), slices.Clone(answered)
 }
 
 // limit bounds one tracker request: UDP long enough for one retry, which

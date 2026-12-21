@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -74,17 +75,21 @@ func forgetHistory(dir, id string) error {
 	return writeHistory(dir, h)
 }
 
-// writeHistory replaces the file atomically: a crash mid-write leaves the
-// previous list, never a torn one.
 func writeHistory(dir string, h []historyEntry) error {
 	b, err := json.Marshal(h)
 	if err != nil {
 		return err
 	}
+	return writeAtomic(dir, historyFile, b)
+}
+
+// writeAtomic replaces dir/name: a crash mid-write leaves the previous file,
+// never a torn one.
+func writeAtomic(dir, name string, b []byte) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(dir, "history-*.tmp")
+	f, err := os.CreateTemp(dir, strings.TrimSuffix(name, ".json")+"-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -94,7 +99,7 @@ func writeHistory(dir string, h []historyEntry) error {
 		os.Remove(f.Name())
 		return err
 	}
-	if err := os.Rename(f.Name(), filepath.Join(dir, historyFile)); err != nil {
+	if err := os.Rename(f.Name(), filepath.Join(dir, name)); err != nil {
 		os.Remove(f.Name())
 		return err
 	}

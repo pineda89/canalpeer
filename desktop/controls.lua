@@ -340,7 +340,10 @@ mp.add_forced_key_binding("MBTN_LEFT", "canalpeer-click", function()
     elseif visible and pos and panel_x and pos.x >= panel_x and not action then
         last_click = 0 -- the panel's empty space: no double click to full screen
     elseif row then
+        local before = mp.get_property(row[5])
         mp.set_property(row[5], tostring(row[6])) -- kept across reloads; the app resets it per link
+        -- Live, mpv reads a track picked now only from far ahead in its cache: the app reloads at once.
+        if mp.get_property(row[5]) ~= before then send("tracks") end
         menu = nil
         last_click = 0
     elseif visible and pos and vbar and pos.x >= vbar[1] and pos.x <= vbar[3] and pos.y >= vbar[2] and pos.y <= vbar[4] then

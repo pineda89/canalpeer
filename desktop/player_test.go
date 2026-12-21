@@ -233,6 +233,29 @@ func TestSeekIsNotACut(t *testing.T) {
 	}
 }
 
+// A track picked live reloads where the picture is, not counted as a cut; a movie does not.
+func TestTrackChangeReloadsLive(t *testing.T) {
+	r := newRig(t)
+	r.playing()
+	r.setProp("time-pos", 30.0)
+	r.key("tracks")
+	r.prop("paused-for-cache", true)
+	r.prop("paused-for-cache", false)
+	if len(r.sess.jumps) != 1 || r.sess.jumps[0] != [2]int64{0, 30000} || r.ctl.count("loadfile") != 2 {
+		t.Fatalf("jumps %v loads %d", r.sess.jumps, r.ctl.count("loadfile"))
+	}
+	if lines := readLog(t, r.log); len(lines) != 0 {
+		t.Fatalf("track change logged as cut: %q", lines)
+	}
+	m := newRig(t)
+	m.sess.movie()
+	m.playing()
+	m.key("tracks")
+	if len(m.sess.jumps) != 0 || m.ctl.count("loadfile") != 1 {
+		t.Fatalf("a movie reloaded: jumps %v", m.sess.jumps)
+	}
+}
+
 func TestWatchdogReopensWithQueuedData(t *testing.T) {
 	r := newRig(t)
 	r.playing()

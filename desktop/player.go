@@ -395,6 +395,14 @@ func (p *player) key(k string) {
 		} else {
 			p.m.showText(fmt.Sprintf(txtBehind, behind/1000), 1500)
 		}
+	case "tracks":
+		// mpv keeps only the playing tracks' packets, so on live a new track has nothing
+		// until playback reaches what was read after the change (up to a minute):
+		// reload where the picture is, as ±5 s does. A movie is a file: mpv refills it.
+		if p.s != nil && p.loaded && p.st != nil && !p.st.Vod {
+			p.cuts.onSeek()
+			p.reopen(0)
+		}
 	case "pause":
 		p.m.command("cycle", "pause")
 	case "audio":

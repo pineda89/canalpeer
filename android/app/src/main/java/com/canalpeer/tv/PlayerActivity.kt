@@ -54,7 +54,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 import java.lang.ref.WeakReference
-import java.util.Locale
 import mobile.Mobile
 import mobile.Options
 import mobile.Session
@@ -259,11 +258,14 @@ class PlayerActivity : Activity(), GuideHost {
 
     override fun hasAudioChoice() = player?.let { audioOptions(it).size > 1 } == true
 
+    override fun hasSubtitles() = player?.let { subtitleOptions(it).isNotEmpty() } == true
+
     // One set of handlers for both rows: over the video and under the guide's mini.
     override fun control(c: Control) {
         when (c) {
             Control.PLAY_PAUSE -> player?.let { it.playWhenReady = !it.playWhenReady }
             Control.AUDIO -> chooseAudio()
+            Control.SUBTITLES -> chooseSubtitles()
             Control.INFO -> toggleInfo()
             Control.STOP -> leave()
             Control.SETTINGS -> settings.open(returnTo = findViewById(if (guideShown()) R.id.guide_settings else R.id.settingsButton))
@@ -495,7 +497,7 @@ class PlayerActivity : Activity(), GuideHost {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> player?.let { it.playWhenReady = !it.playWhenReady }
             KeyEvent.KEYCODE_MEDIA_PAUSE -> player?.playWhenReady = false
             KeyEvent.KEYCODE_MEDIA_PLAY -> player?.playWhenReady = true
-            KeyEvent.KEYCODE_MENU -> chooseAudio()
+            KeyEvent.KEYCODE_MENU -> openMenu()
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> jump(-SEEK_STEP_MS)
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> jump(SEEK_STEP_MS)
             // Live: Up = the row above in the list it was picked from, Down = the row below.
@@ -537,8 +539,34 @@ class PlayerActivity : Activity(), GuideHost {
             Toast.LENGTH_SHORT).also { it.show() }
     }
 
-    private fun audioOptions(p: Player) = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-        .flatMap { g -> (0 until g.length).filter(g::isTrackSupported).map { g to it } }
+    private fun audioOptions(p: Player) = trackOptions(p.currentTracks, C.TRACK_TYPE_AUDIO)
+
+    private fun subtitleOptions(p: Player) = trackOptions(p.currentTracks, C.TRACK_TYPE_TEXT)
+
+    // The remote's MENU: straight to the one choice there is, or a list of both.
+    private fun openMenu() {
+        if (!hasSubtitles()) return chooseAudio()
+        if (!hasAudioChoice()) return chooseSubtitles()
+        AlertDialog.Builder(this)
+            .setItems(arrayOf(getString(R.string.audio_track), getString(R.string.subtitles))) { _, i ->
+                if (i == 0) chooseAudio() else chooseSubtitles()
+            }
+            .show()
+    }
+
+    private fun chooseSubtitles() {
+        val p = player ?: return
+        val options = subtitleOptions(p)
+        if (options.isEmpty()) return
+        val rows = subtitleRows(options, getString(R.string.subtitles_off)) { getString(R.string.track_n, it) }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.subtitles)
+            .setSingleChoiceItems(rows.toTypedArray(), subtitleRow(options, p.trackSelectionParameters)) { d, i ->
+                p.trackSelectionParameters = p.trackSelectionParameters.withSubtitles(options.getOrNull(i - 1))
+                d.dismiss()
+            }
+            .show()
+    }
 
     private fun chooseAudio() {
         val p = player ?: return
@@ -549,8 +577,7 @@ class PlayerActivity : Activity(), GuideHost {
         }
         val labels = options.mapIndexed { i, (g, t) ->
             val f = g.getTrackFormat(t)
-            val name = f.label ?: f.language?.let { Locale.forLanguageTag(it).displayLanguage }?.takeIf { it.isNotBlank() }
-                ?: getString(R.string.track_n, i + 1)
+            val name = trackName(f) ?: getString(R.string.track_n, i + 1)
             when (f.channelCount) {
                 6 -> "$name · 5.1"
                 8 -> "$name · 7.1"
@@ -589,6 +616,8 @@ class PlayerActivity : Activity(), GuideHost {
             .setMediaCodecSelector(decoders)
             .setEnableDecoderFallback(true)
         val p = ExoPlayer.Builder(this, renderers).setLoadControl(load).build()
+        // A new player per channel: subtitles start Off on each one.
+        p.trackSelectionParameters = p.trackSelectionParameters.withSubtitles(null)
         p.addAnalyticsListener(object : AnalyticsListener {
             override fun onVideoDecoderInitialized(t: AnalyticsListener.EventTime, name: String, initializedMs: Long, durationMs: Long) {
                 videoDecoder = name
@@ -667,7 +696,7 @@ class PlayerActivity : Activity(), GuideHost {
         view.setOnTouchListener { _, e -> gestures.onTouchEvent(e); true }
         button(R.id.back5) { jump(-SEEK_STEP_MS) }
         button(R.id.forward5) { jump(SEEK_STEP_MS) }
-        for (id in listOf(R.id.playPause, R.id.stop, R.id.infoButton, R.id.settingsButton, R.id.audioButton))
+        for (id in listOf(R.id.playPause, R.id.stop, R.id.infoButton, R.id.settingsButton, R.id.audioButton, R.id.subtitlesButton))
             button(id) { control(controlFor(id)!!) }
         button(R.id.fullscreen) { setFullscreen(!fullscreen) }
         if (touch) { // the remote's OK opens the guide on a TV; a touch screen has this
@@ -747,6 +776,7 @@ class PlayerActivity : Activity(), GuideHost {
         val p = player
         // Live channels and movies alike: shown once there is a choice to make.
         findViewById<View>(R.id.audioButton).visibility = if (hasAudioChoice()) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.subtitlesButton).visibility = if (hasSubtitles()) View.VISIBLE else View.GONE
         if (guideShown()) guide.renderControls()
         val movie = last?.vod == true && p != null && p.duration != C.TIME_UNSET
         findViewById<View>(R.id.progress).visibility = if (movie) View.VISIBLE else View.GONE

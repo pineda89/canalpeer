@@ -52,12 +52,13 @@ enum class Ok { CONTROLS, GUIDE }
 /** A movie keeps its seek controls on OK; a live channel opens the guide. */
 fun okAction(vod: Boolean) = if (vod) Ok.CONTROLS else Ok.GUIDE
 
-enum class Control { PLAY_PAUSE, AUDIO, INFO, STOP, SETTINGS }
+enum class Control { PLAY_PAUSE, AUDIO, SUBTITLES, INFO, STOP, SETTINGS }
 
 /** The over-video controls and the row under the guide's mini video press the same handlers. */
 fun controlFor(viewId: Int): Control? = when (viewId) {
     R.id.playPause, R.id.guide_play_pause -> Control.PLAY_PAUSE
     R.id.audioButton, R.id.guide_audio -> Control.AUDIO
+    R.id.subtitlesButton, R.id.guide_subtitles -> Control.SUBTITLES
     R.id.infoButton, R.id.guide_info_button -> Control.INFO
     R.id.stop, R.id.guide_stop -> Control.STOP
     R.id.settingsButton, R.id.guide_settings -> Control.SETTINGS

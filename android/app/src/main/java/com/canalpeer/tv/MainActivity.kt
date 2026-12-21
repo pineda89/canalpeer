@@ -103,6 +103,7 @@ class MainActivity : Activity(), GuideHost {
     override fun control(c: Control) {}
 
     override fun hasAudioChoice() = false
+    override fun hasSubtitles() = false
 
     override fun openSettings(returnTo: View) = settings.open(returnTo)
 

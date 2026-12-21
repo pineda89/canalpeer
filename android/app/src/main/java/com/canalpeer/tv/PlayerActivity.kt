@@ -766,6 +766,7 @@ class PlayerActivity : Activity(), GuideHost {
             Overlay.SEARCHING -> show(getString(R.string.searching, st.peers) + via)
             Overlay.PAUSED -> show(getString(R.string.paused))
             Overlay.LOADING -> show(getString(R.string.loading))
+            Overlay.STALLED -> show(getString(R.string.stalled))
             Overlay.RECONNECTING -> show(getString(R.string.reconnecting, st.peers) + via)
             Overlay.NONE -> statusView.visibility = View.GONE
         }

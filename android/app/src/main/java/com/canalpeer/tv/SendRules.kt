@@ -20,7 +20,7 @@ fun endRule(states: List<String>, idleMs: Long): String? = when {
 
 /** A DLNA TV gets only live channels, and the core knows a movie only once it resolved the id. */
 fun liveChannel(phase: String?, vod: Boolean): Boolean =
-    !vod && phase in setOf("searching", "playing", "reconnecting")
+    !vod && phase in setOf("searching", "playing", "reconnecting", "stalled")
 
 /** Why a DLNA TV is off: "movie" once the core knows it is one, "soon" while it does not know yet; null when it is on. */
 fun dlnaBlock(phase: String?, vod: Boolean): String? = when {

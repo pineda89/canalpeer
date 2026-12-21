@@ -366,6 +366,7 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         if paused { return nil }
         if !everReady { return t("loading") }
         // Only while the picture is actually stopped.
+        if stalledMs > 0 && st.phase == "stalled" { return t("stalled") }
         if stalledMs > 2_000 || (stalledMs > 0 && st.phase == "reconnecting") { return t("reconnecting", st.peers) + via }
         return nil
     }

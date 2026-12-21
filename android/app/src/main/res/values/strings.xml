@@ -4,6 +4,7 @@
     <string name="searching">Looking for peers… (%d connected)</string>
     <string name="loading">Loading…</string>
     <string name="reconnecting">Reconnecting… (%d connected)</string>
+    <string name="stalled">Broadcast stopped</string>
     <string name="err_not_found">Channel unavailable</string>
     <string name="err_network">No internet connection</string>
     <string name="err_no_peers">Not broadcasting</string>

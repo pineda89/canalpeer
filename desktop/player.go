@@ -18,6 +18,7 @@ const (
 	txtSearching    = "Looking for peers… (%d connected)"
 	txtLoading      = "Loading…"
 	txtReconnecting = "Reconnecting… (%d connected)"
+	txtStalled      = "Broadcast stopped"
 	txtPaused       = "Paused"
 	txtNotFound     = "Channel unavailable"
 	txtNoNetwork    = "No internet connection"
@@ -290,6 +291,8 @@ func (p *player) render() {
 		text = txtPaused
 	case OverlayLoading:
 		text = txtLoading
+	case OverlayStalled:
+		text = txtStalled
 	case OverlayReconnecting:
 		text = fmt.Sprintf(txtReconnecting, st.Peers) + via(st)
 	default:

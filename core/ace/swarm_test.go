@@ -127,3 +127,25 @@ func runSwarm(t *testing.T, sw *Swarm) {
 	go func() { sw.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
 }
+
+// A peer counts as handshaken when the handshake completes, not when its
+// session ends: the session's switch rule reads it while peers are connected.
+func TestSwarmCountsHandshakeWhileConnected(t *testing.T) {
+	src := newLiveSource(testPieceLen, testChunkLen, 600)
+	p := startFakePeer(t, src, fakePeerOpts{infohash: testIH})
+	ft := startFakeTracker(t, p.addr())
+	var out collector
+	sw := NewSwarm(SwarmConfig{
+		Desc:   Descriptor{InfoHash: testIH, Trackers: []string{ft.url()}, PieceLength: testPieceLen, ChunkLength: testChunkLen},
+		Dialer: &net.Dialer{},
+		Out:    out.write,
+		Tuning: fastTuning(),
+		Peer:   PeerConfig{RequestEvery: 20 * time.Millisecond, ChokedPoll: 10 * time.Millisecond},
+		Log:    slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	runSwarm(t, sw)
+	out.waitFor(t, 2*testPieceLen, 10*time.Second)
+	if st := sw.Stats(); st.Connected != 1 || st.Handshook != 1 {
+		t.Fatalf("connected %d, handshook %d; want 1 and 1", st.Connected, st.Handshook)
+	}
+}

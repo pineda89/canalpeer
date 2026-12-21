@@ -4,6 +4,7 @@
     <string name="searching">Peers werden gesucht… (%d verbunden)</string>
     <string name="loading">Wird geladen…</string>
     <string name="reconnecting">Neuverbindung… (%d verbunden)</string>
+    <string name="stalled">Übertragung gestoppt</string>
     <string name="err_not_found">Kanal nicht verfügbar</string>
     <string name="err_network">Keine Internetverbindung</string>
     <string name="err_no_peers">Keine Übertragung</string>

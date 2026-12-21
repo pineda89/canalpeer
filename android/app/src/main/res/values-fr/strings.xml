@@ -4,6 +4,7 @@
     <string name="searching">Recherche de peers… (%d connectés)</string>
     <string name="loading">Chargement…</string>
     <string name="reconnecting">Reconnexion… (%d connectés)</string>
+    <string name="stalled">Diffusion interrompue</string>
     <string name="err_not_found">Chaîne indisponible</string>
     <string name="err_network">Pas de connexion Internet</string>
     <string name="err_no_peers">Aucune diffusion</string>

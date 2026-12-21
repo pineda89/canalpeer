@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/anacrolix/torrent v1.65.0
-	golang.getoutline.org/sdk v0.1.0
+	golang.getoutline.org/sdk v0.1.1
 	golang.org/x/crypto v0.61.0
 	golang.org/x/mobile v0.0.0-20261210021432-8278c22f72ca
 	golang.org/x/sys v0.51.0

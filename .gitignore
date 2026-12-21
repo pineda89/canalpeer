@@ -21,3 +21,4 @@ ios/CanalPeer/*.lproj/
 core/mobile/descriptors.snapshot.json.gz
 docs/superpowers/
 .claude/
+*.key

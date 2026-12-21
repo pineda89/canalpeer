@@ -9,6 +9,23 @@ import (
 	"testing"
 )
 
+// Tests never report their lists to canalpeer.com.
+func init() { listReport = func(string, string) {} }
+
+func TestListsAddReportsURL(t *testing.T) {
+	var got []string
+	listReport = func(dir, u string) { got = append(got, dir+" "+u) }
+	t.Cleanup(func() { listReport = func(string, string) {} })
+	dir := t.TempDir()
+	u := listServer(t).URL + "/l.m3u"
+	if _, err := ListsAdd(dir, u, ""); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{dir + " " + u}; !slices.Equal(got, want) {
+		t.Fatalf("reported %q, want %q", got, want)
+	}
+}
+
 func listServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

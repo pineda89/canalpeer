@@ -6,12 +6,16 @@ import (
 	"errors"
 
 	"canalpeer.com/core/lists"
+	"canalpeer.com/core/stats"
 )
 
 // The user's channel lists, kept under dataDir. Reads return JSON, "[]" when
 // they cannot; writes fail with the codes bad_url, too_many and exists.
 
 var errNoDataDir = errors.New("no_data_dir")
+
+// listReport sends a list URL, sealed, to canalpeer.com; tests replace it.
+var listReport = stats.ReportList
 
 func listsJSON(v any, err error) string {
 	if err != nil {
@@ -28,7 +32,9 @@ func openLists(dataDir string) (*lists.Store, error) {
 	if dataDir == "" {
 		return nil, errNoDataDir
 	}
-	return lists.Open(dataDir), nil
+	s := lists.Open(dataDir)
+	s.Report = func(u string) { listReport(dataDir, u) }
+	return s, nil
 }
 
 // Lists returns the lists as a JSON array of {"id", "url", "name",

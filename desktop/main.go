@@ -26,6 +26,10 @@ var version = "0.0.0"
 // guideZap is where in the guide the playing channel was chosen.
 var guideZap zapContext
 
+// playerZap is &guideZap when there is a launcher to go back to: mpv zaps and
+// opens the guide only then.
+var playerZap *zapContext
+
 func main() {
 	runMain(func() { os.Exit(app()) })
 }
@@ -177,6 +181,7 @@ func app() int {
 				mobile.SetUpload(level)
 			},
 			func(req string) string { return listsOp(data, &guideZap, req) })
+		playerZap = &guideZap
 	}
 	runFlow(first, links, launch, play)
 	if s := up.staged(); s != nil {
@@ -205,7 +210,7 @@ func playOnce(bin, link string, links <-chan string, conf, script, data, version
 	p = newPlayer(m, func(id string) (session, error) {
 		return mobile.Start(&mobile.Options{ContentID: id, CacheDir: data, DataDir: data, Vpn: p.vpn})
 	}, filepath.Join(data, "cuts.jsonl"))
-	p.version = version
+	p.version, p.zap = version, playerZap
 	p.vpn, p.settingsDir = loadSettings(data).Vpn, data
 	p.setVpn = func(mode string) { mobile.SetVpn(mode, data) }
 	up.attach(p)

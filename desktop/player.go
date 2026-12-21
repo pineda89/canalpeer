@@ -31,6 +31,8 @@ const (
 	txtVpnFailed    = "WARP not connecting"
 	txtViaWarp      = " · via WARP"
 	txtUpload       = " · ↑ %.1f Mbps"
+	txtZap          = "%d/%d · %s"
+	txtUnnamed      = "Unnamed · %s"
 )
 
 const (
@@ -84,6 +86,9 @@ type player struct {
 	cuts           *cutTracker
 	lastReopen     int64
 	failed         string // text of a failure shown instead of the stream
+	textUntil      int64  // the status overlay waits until then: a zap's name stays readable
+
+	zap *zapContext // where the channel was chosen in the guide; nil without a launcher
 
 	vpn         string            // the WARP mode chosen: "auto", "on" or "off"
 	setVpn      func(mode string) // hands a new mode to the core
@@ -268,6 +273,9 @@ func (p *player) render() {
 	if p.buffering {
 		bufferingMs = p.now() - p.bufferingSince
 	}
+	if p.now() < p.textUntil {
+		return
+	}
 	var text string
 	switch overlayFor(st.Phase, p.paused, p.buffering, p.everReady, bufferingMs) {
 	case OverlayFailed:
@@ -358,16 +366,18 @@ func (p *player) handle(e mpvEvent) {
 func (p *player) key(k string) {
 	switch k {
 	case "back", "forward", "back60", "forward60":
+		vod := p.st != nil && p.st.Vod
+		if !vod && (k == "back60" || k == "forward60") {
+			p.zapStep(k) // live keeps its ±5 s; Up/Down change channel
+			return
+		}
 		if p.s == nil || !p.loaded {
 			return
 		}
-		if p.st != nil && p.st.Vod {
+		if vod {
 			// A movie is a file: mpv seeks in it with HTTP ranges.
 			p.m.command("seek", movieSeeks[k], "relative+exact") // keyframes alone make ±5 s land 10-15 s off
 			return
-		}
-		if k == "back60" || k == "forward60" {
-			return // live keeps its ±5 s
 		}
 		delta := int64(seekStepMs)
 		if k == "back" {
@@ -395,6 +405,10 @@ func (p *player) key(k string) {
 		}
 	case "stop":
 		p.m.command("quit", mpvBackCode)
+	case "guide": // back to the launcher, which reopens on the channel playing
+		if p.zap != nil && !(p.st != nil && p.st.Vod) {
+			p.m.command("quit", mpvBackCode)
+		}
 	case "info":
 		if p.s == nil {
 			return
@@ -422,6 +436,29 @@ func (p *player) key(k string) {
 			p.changeVpn(mode)
 		}
 	}
+}
+
+// zapStep moves through the guide context as the TV remote does: Up
+// (forward60) is the previous row, Down the next.
+func (p *player) zapStep(k string) {
+	if p.zap == nil {
+		return
+	}
+	delta := 1
+	if k == "forward60" {
+		delta = -1
+	}
+	row, pos, total, ok := p.zap.step(p.id, delta)
+	if !ok {
+		return
+	}
+	p.switchTo(row.ID)
+	name := row.Name
+	if name == "" {
+		name = fmt.Sprintf(txtUnnamed, shortID(row.ID))
+	}
+	p.m.showText(fmt.Sprintf(txtZap, pos, total, name), 1500)
+	p.textUntil = p.now() + 1500
 }
 
 // via names the route when it is WARP; direct goes unsaid.

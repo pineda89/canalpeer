@@ -522,3 +522,96 @@ func TestPlayerResendsVpnOnRequest(t *testing.T) {
 		t.Fatalf("told the mode %d times after the request, want %d", n, before+1)
 	}
 }
+
+const (
+	zapA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	zapB = "f16d68fa5ff64f3894a45062ca28e4e66f142c6a" // the rig's link
+	zapC = "cccccccccccccccccccccccccccccccccccccccc"
+)
+
+// zapRig plays B from a guide context [A,B,C].
+func zapRig(t *testing.T) *rig {
+	r := newRig(t)
+	r.p.zap = &zapContext{}
+	r.p.zap.set("g", []zapRow{{zapA, "A"}, {zapB, "B"}, {zapC, ""}}, 1)
+	r.playing()
+	return r
+}
+
+func TestUpDownZapLiveInContext(t *testing.T) {
+	r := zapRig(t)
+	r.key("forward60") // Up: the previous row
+	if r.p.id != zapA || r.sess.stopped != 1 {
+		t.Fatalf("up: id %s stopped %d", r.p.id, r.sess.stopped)
+	}
+	if !strings.Contains(strings.Join(r.ctl.texts, "|"), "1/3 · A") || r.ctl.lastText() != "1/3 · A" {
+		t.Fatalf("texts %q", r.ctl.texts)
+	}
+	r.key("back60") // Down: the next row
+	r.key("back60")
+	if r.p.id != zapC || r.ctl.lastText() != "3/3 · Unnamed · cccc…cccc" {
+		t.Fatalf("down: id %s text %q", r.p.id, r.ctl.lastText())
+	}
+	r.key("back60") // wraps
+	if r.p.id != zapA {
+		t.Fatalf("no wrap: %s", r.p.id)
+	}
+	if len(r.sess.jumps) != 0 {
+		t.Fatalf("zapping seeked: %v", r.sess.jumps)
+	}
+}
+
+func TestUpDownStillSeekMovies(t *testing.T) {
+	r := zapRig(t)
+	r.sess.movie()
+	r.tick()
+	r.key("forward60")
+	if r.p.id != zapB || r.ctl.count("seek", 60) != 1 {
+		t.Fatalf("id %s cmds %v", r.p.id, r.ctl.cmds)
+	}
+}
+
+func TestUpDownWithoutContextDoNothing(t *testing.T) {
+	r := newRig(t)
+	r.playing()
+	r.key("forward60")
+	r.key("back60")
+	if r.sess.stopped != 0 || len(r.sess.jumps) != 0 || r.ctl.count("seek") != 0 {
+		t.Fatalf("live acted on up/down: %v", r.ctl.cmds)
+	}
+}
+
+func TestGuideKeyQuitsToLauncher(t *testing.T) {
+	r := zapRig(t)
+	r.key("guide")
+	if r.ctl.count("quit", mpvBackCode) != 1 {
+		t.Fatalf("cmds %v", r.ctl.cmds)
+	}
+}
+
+func TestGuideKeyIgnoredOnMovie(t *testing.T) {
+	r := zapRig(t)
+	r.sess.movie()
+	r.tick()
+	r.key("guide")
+	if r.ctl.count("quit") != 0 {
+		t.Fatalf("cmds %v", r.ctl.cmds)
+	}
+}
+
+func TestGuideKeyIgnoredWithoutLauncher(t *testing.T) {
+	r := newRig(t)
+	r.playing()
+	r.key("guide")
+	if r.ctl.count("quit") != 0 || r.sess.stopped != 0 {
+		t.Fatalf("cmds %v", r.ctl.cmds)
+	}
+}
+
+func TestZapMovesNav(t *testing.T) {
+	r := zapRig(t)
+	r.key("back60")
+	if nav := r.p.zap.nav(); nav != `{"id":"`+zapC+`","node":"g"}` {
+		t.Fatalf("nav %s", nav)
+	}
+}

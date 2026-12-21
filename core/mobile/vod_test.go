@@ -19,6 +19,7 @@ import (
 	"github.com/anacrolix/torrent/metainfo"
 
 	"canalpeer.com/core/ace"
+	"canalpeer.com/core/uplimit"
 )
 
 func localClient(t *testing.T, dir string, seed bool) *torrent.Client {
@@ -123,6 +124,68 @@ func TestMovieSessionServesFile(t *testing.T) {
 	if n, _ := filepath.Glob(filepath.Join(cache, "vod", "*", "*")); len(n) == 0 {
 		t.Fatal("pieces must stay on disk for the next time")
 	}
+}
+
+// playMovieAt plays the seeded movie under level, calling then once the client
+// is built, checks the whole movie downloads and returns the client's config.
+func playMovieAt(t *testing.T, level string, then func()) *torrent.ClientConfig {
+	t.Cleanup(func() { uplimit.Set("unlimited") })
+	uplimit.Set(level)
+	movie, raw, seeder := seedMovie(t)
+	d := (&harness{}).deps(time.Minute, time.Minute)
+	d.resolve = func(context.Context, string) (ace.Descriptor, error) {
+		return ace.Descriptor{Name: "m", Torrent: raw}, nil
+	}
+	var cfg *torrent.ClientConfig
+	d.clientConfig = func(c *torrent.ClientConfig) { localOnly(c); cfg = c }
+	d.onTorrent = func(t *torrent.Torrent) { then(); t.AddClientPeer(seeder) }
+	s, err := start(&Options{ContentID: testID, CacheDir: t.TempDir()}, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Stop()
+	deadline := time.Now().Add(20 * time.Second)
+	for s.Status().Phase != "playing" {
+		if st := s.Status(); st.Phase == "failed" || time.Now().After(deadline) {
+			t.Fatalf("status %+v", st)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	resp, err := http.Get(s.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !bytes.Equal(got, movie) {
+		t.Fatalf("%s: downloaded %d bytes, want %d", level, len(got), len(movie))
+	}
+	return cfg
+}
+
+func TestVodSharesUploadLimiter(t *testing.T) {
+	cfg := playMovieAt(t, "0.5", func() {})
+	if cfg.UploadRateLimiter != uplimit.Limiter() || cfg.NoUpload {
+		t.Fatalf("limiter shared %v, NoUpload %v", cfg.UploadRateLimiter == uplimit.Limiter(), cfg.NoUpload)
+	}
+	if cfg.MaxAllocPeerRequestDataPerConn != uplimit.Burst {
+		t.Fatalf("MaxAllocPeerRequestDataPerConn %d, want the burst", cfg.MaxAllocPeerRequestDataPerConn)
+	}
+}
+
+func TestVodOffAtStartNoUpload(t *testing.T) {
+	if cfg := playMovieAt(t, "off", func() {}); !cfg.NoUpload {
+		t.Fatal("started off: NoUpload false")
+	}
+}
+
+// Going off mid-movie leaves the shared limiter at 0 with a spent bucket: the
+// movie still downloads.
+func TestVodOffMidMovieStillDownloads(t *testing.T) {
+	playMovieAt(t, "0.5", func() {
+		uplimit.Limiter().AllowN(time.Now(), uplimit.Burst)
+		uplimit.Set("off")
+	})
 }
 
 func TestMovieSessionStopsWhileSearching(t *testing.T) {

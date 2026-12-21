@@ -21,6 +21,7 @@ import (
 	"github.com/anacrolix/torrent/metainfo"
 
 	"canalpeer.com/core/ace"
+	"canalpeer.com/core/uplimit"
 )
 
 // movie is the file a movie session serves.
@@ -127,6 +128,11 @@ func (s *Session) runMovie(ctx context.Context, raw []byte, warp ace.Dialer) {
 	// anacrolix logs every read a player cancels (each seek) as an error; the
 	// session reports what matters itself.
 	cfg.Slogger = slog.New(slog.NewTextHandler(io.Discard, nil))
+	// anacrolix ReserveNs per chunk in its writer and retries later on a delay, so a
+	// slow or 0 ("off" mid-movie) limit never holds back our requests (peerconn.go upload).
+	cfg.UploadRateLimiter, cfg.NoUpload = uplimit.Limiter(), uplimit.Off()
+	// A request above the burst would make that ReserveN panic: cap requests at it.
+	cfg.MaxAllocPeerRequestDataPerConn = uplimit.Burst
 	cfg.DefaultStorage = newPieceStore(dir, capacity, func() int { return int(head.Load()) }, func(i int) {
 		if t := tor.Load(); t != nil {
 			t.Piece(i).UpdateCompletion()

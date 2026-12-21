@@ -70,3 +70,27 @@ func TestNoPeersConnectedKeepsReconnecting(t *testing.T) {
 		t.Fatalf("%d swarms: no reconnects", h.swarms())
 	}
 }
+
+// Stale peers can fill the pool while the broadcast goes on elsewhere: a
+// stalled swarm is still replaced, slowly, with the status kept and no move to
+// WARP even when the fresh swarm finds no handshake.
+func TestStalledSwarmReplacedAtSlowPace(t *testing.T) {
+	h := stopped()
+	d := h.deps(100*time.Millisecond, time.Minute)
+	d.stoppedRestart = 300 * time.Millisecond
+	s := mustStart(t, d)
+	h.runner(t, 0).cfg.Out([]byte("a"))
+	waitPhase(t, s, "stalled")
+	n := h.swarms()
+	h.runner(t, n)
+	h.mu.Lock()
+	h.handshook = 0 // the fresh swarm meets the switch rule's conditions
+	h.mu.Unlock()
+	if st := s.Status(); st.Phase != "stalled" {
+		t.Fatalf("status %+v", st)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if warpCalls, switches, _ := h.counts(); warpCalls != 0 || switches != 0 {
+		t.Fatalf("warp asked %d times, switched %d", warpCalls, switches)
+	}
+}

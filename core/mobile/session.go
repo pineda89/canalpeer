@@ -59,6 +59,9 @@ type deps struct {
 	// Peers connected, no new piece advertised and no bytes this long: the
 	// broadcast stopped. The swarm is kept instead of restarted every stallAfter.
 	stoppedAfter time.Duration
+	// Stalled this long, the swarm is replaced anyway: its peers may be stale
+	// ones filling the pool while the broadcast goes on elsewhere.
+	stoppedRestart time.Duration
 
 	cacheDir     string                      // Options.CacheDir: movies keep their pieces in its vod folder
 	dataDir      string                      // Options.DataDir: the history of channels played
@@ -127,12 +130,13 @@ func Start(o *Options) (*Session, error) {
 	go rc.syncInBackground()
 	remembered := func(now time.Time) bool { return route.Mode() == "auto" && route.Remembered(now) }
 	return start(o, deps{
-		resolve:      rc.resolve,
-		resolveVia:   rc.viaHosts,
-		newSwarm:     func(cfg ace.SwarmConfig) runner { return ace.NewSwarm(cfg) },
-		stallAfter:   15 * time.Second,
-		giveUpAfter:  3 * time.Minute,
-		stoppedAfter: 30 * time.Second,
+		resolve:        rc.resolve,
+		resolveVia:     rc.viaHosts,
+		newSwarm:       func(cfg ace.SwarmConfig) runner { return ace.NewSwarm(cfg) },
+		stallAfter:     15 * time.Second,
+		giveUpAfter:    3 * time.Minute,
+		stoppedAfter:   30 * time.Second,
+		stoppedRestart: 2 * time.Minute,
 		// Follows the route at every dial: direct whenever this session is.
 		direct:      route.Dialer(),
 		warp:        route.Warp,
@@ -363,6 +367,7 @@ func (s *Session) run(ctx context.Context, id string) {
 	// One automatic move per session: the switch to WARP, or the way back from
 	// a remembered one. Never back and forth.
 	mayMove := true
+	quiet := false // the last swarm was replaced while stalled: no move for this one
 	for {
 		if s.lastWrite.Load() != 0 {
 			fromMemory = false // the way back is for a start that does not work
@@ -390,13 +395,14 @@ func (s *Session) run(ctx context.Context, id string) {
 		s.up.newSwarm()
 		rule := noRule
 		switch {
-		case !mayMove:
+		case !mayMove, quiet:
 		case !onWarp:
 			rule = switchRule
 		case fromMemory:
 			rule = backRule
 		}
 		v, w := s.watch(ctx, began, time.Now(), rule)
+		quiet = v == stillStalled
 		if v == unreachable && !onWarp {
 			s.d.switched(time.Now())
 			dialer, onWarp, mayMove = w, true, false
@@ -422,9 +428,10 @@ func (s *Session) run(ctx context.Context, id string) {
 type verdict int
 
 const (
-	ended       verdict = iota // the session ended or gave up
-	stalled                    // no bytes for stallAfter: replace the swarm
-	unreachable                // the switch rule held: peers listed, none answering
+	ended        verdict = iota // the session ended or gave up
+	stalled                     // no bytes for stallAfter: replace the swarm
+	unreachable                 // the switch rule held: peers listed, none answering
+	stillStalled                // stalled for stoppedRestart: replace the swarm, keep the status
 )
 
 // Which automatic move watch looks out for.
@@ -452,8 +459,9 @@ type bringUp struct {
 func (s *Session) watch(ctx context.Context, began, swarmStart time.Time, rule moveRule) (verdict, ace.Dialer) {
 	tick := time.NewTicker(min(time.Second, s.d.stallAfter/4))
 	defer tick.Stop()
-	var warp chan bringUp // set while WARP comes up
-	var retryAt time.Time // after a failed bring-up, when to ask again
+	var warp chan bringUp   // set while WARP comes up
+	var retryAt time.Time   // after a failed bring-up, when to ask again
+	var stalledAt time.Time // this swarm was first seen stalled
 	nothingYet := func() bool {
 		return s.lastWrite.Load() < swarmStart.UnixNano() && s.sw.Stats().Handshook == 0
 	}
@@ -515,8 +523,14 @@ func (s *Session) watch(ctx context.Context, began, swarmStart time.Time, rule m
 		// left falls through to the restart below.
 		if ss.Connected > 0 && now.Sub(lastAt) >= s.d.stoppedAfter && now.Sub(s.edgeAt) >= s.d.stoppedAfter {
 			s.set("stalled", "")
+			if stalledAt.IsZero() {
+				stalledAt = now
+			} else if now.Sub(stalledAt) >= s.d.stoppedRestart {
+				return stillStalled, nil
+			}
 			continue
 		}
+		stalledAt = time.Time{}
 		if lastAt.After(swarmStart) {
 			s.set("playing", "")
 		}

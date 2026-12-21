@@ -97,7 +97,8 @@ func (h *harness) deps(stallAfter, giveUpAfter time.Duration) deps {
 		stoppedAfter = time.Hour
 	}
 	return deps{
-		stoppedAfter: stoppedAfter,
+		stoppedAfter:   stoppedAfter,
+		stoppedRestart: time.Hour,
 		resolve: func(context.Context, string) (ace.Descriptor, error) {
 			h.mu.Lock()
 			defer h.mu.Unlock()

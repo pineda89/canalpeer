@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.media.AudioManager
 import android.os.Build
@@ -22,6 +23,7 @@ import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -50,6 +52,8 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.TimeBar
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -168,6 +172,7 @@ class PlayerActivity : Activity(), GuideHost {
         guideBox = findViewById(R.id.guide_container)
         videoBox = findViewById(R.id.video)
         guide = GuideView(this, guideBox as FrameLayout, this) // before the controls: they render its row too
+        useCutout()
         setUpControls()
         // The mini slot moves with the guide's layout (a pane change, its 16:9 height): the video follows.
         guideBox.viewTreeObserver.addOnGlobalLayoutListener { if (guideShown()) placeVideo() }
@@ -363,10 +368,9 @@ class PlayerActivity : Activity(), GuideHost {
     private fun pipAllowed() = Build.VERSION.SDK_INT >= 26 && touch &&
         packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
-    @OptIn(UnstableApi::class)
     private fun enterPip() {
         if (Build.VERSION.SDK_INT < 26 || !pipAllowed() || isInPictureInPictureMode) return
-        view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT // before the window shrinks, not after
+        showPicture(Picture.FIT) // before the window shrinks, not after
         enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
     }
 
@@ -770,14 +774,47 @@ class PlayerActivity : Activity(), GuideHost {
 
     private fun paused() = player?.playWhenReady == false
 
+    private var cutout = Insets.NONE // the camera's side of the window, unless a system bar covers it
+
+    // A phone's window reaches both ends of the screen. Everything in it stays clear of the
+    // camera, except a picture that fills the screen (showPicture).
+    private fun useCutout() {
+        if (Build.VERSION.SDK_INT < 28 || !touch) return
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        val content = findViewById<ViewGroup>(android.R.id.content)
+        content.clipToPadding = false
+        content.clipChildren = false
+        content.setBackgroundColor(Color.BLACK) // beside the camera
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, i ->
+            val c = i.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val bars = i.getInsets(WindowInsetsCompat.Type.systemBars())
+            cutout = Insets.of(if (bars.left == 0) c.left else 0, if (bars.top == 0) c.top else 0,
+                if (bars.right == 0) c.right else 0, if (bars.bottom == 0) c.bottom else 0)
+            content.setPadding(cutout.left, cutout.top, cutout.right, cutout.bottom)
+            renderControls()
+            ViewCompat.onApplyWindowInsets(v, i.inset(cutout)) // Android 11 would pad for the camera again
+        }
+    }
+
     @OptIn(UnstableApi::class)
-    private fun renderControls() {
-        val portrait = touch && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
-        view.resizeMode = when (shownPicture(picture, guideShown(), isInPictureInPictureMode, portrait)) {
+    private fun showPicture(p: Picture) {
+        view.resizeMode = when (p) {
             Picture.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
             Picture.FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
             Picture.STRETCH -> AspectRatioFrameLayout.RESIZE_MODE_FILL // Media3's "fill" deforms
         }
+        val over = if (p == Picture.FIT) Insets.NONE else cutout
+        val lp = view.layoutParams as FrameLayout.LayoutParams
+        if (lp.leftMargin == -over.left && lp.topMargin == -over.top && lp.rightMargin == -over.right && lp.bottomMargin == -over.bottom) return
+        lp.setMargins(-over.left, -over.top, -over.right, -over.bottom)
+        view.layoutParams = lp
+    }
+
+    private fun renderControls() {
+        val portrait = touch && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        showPicture(shownPicture(picture, guideShown(), isInPictureInPictureMode, portrait))
         findViewById<View>(R.id.pictureButton).visibility = if (portrait) View.GONE else View.VISIBLE
         // A picture in picture window is too small to touch anything in.
         // The guide has its own row under the mini.

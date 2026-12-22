@@ -185,10 +185,10 @@ func TestRefreshStaleOnlyOld(t *testing.T) {
 	w.set("https://old", m3u("A|G|1"))
 	w.set("https://new", m3u("B|G|2"))
 	s.Add(ctx, "https://old", "")
-	c.t = t0.Add(2 * time.Hour)
+	c.t = t0.Add(30 * time.Minute)
 	b, _ := s.Add(ctx, "https://new", "")
 	w.took()
-	c.t = t0.Add(13 * time.Hour)
+	c.t = t0.Add(61 * time.Minute)
 	s.RefreshStale(ctx)
 	if got := w.took(); !reflect.DeepEqual(got, []string{"https://old"}) {
 		t.Fatalf("fetched %v", got)

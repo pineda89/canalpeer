@@ -114,6 +114,7 @@ struct GuideView: View {
         .onChange(of: scenePhase) {
             if $0 == .active { model.startLive() } else { model.stopLive() }
             if $0 == .active { player.back() }
+            if $0 == .active { Task { await model.refreshStale() } }
             if $0 == .background { player.leave() } // nothing downloads or uploads there without the small window
         }
         .onChange(of: player.current) { UIApplication.shared.isIdleTimerDisabled = $0 != nil }

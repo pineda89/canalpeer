@@ -21,7 +21,7 @@ import (
 
 const (
 	// Stale is the age past which RefreshStale downloads a list again.
-	Stale = 12 * time.Hour
+	Stale = time.Hour
 	// MaxLists caps the lists of a device, the ones a W3U points to included.
 	MaxLists    = 20
 	reportEvery = 24 * time.Hour

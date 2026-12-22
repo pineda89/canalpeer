@@ -1,5 +1,19 @@
 [
   {
+    "version": "2.2.0",
+    "date": "2026-12-22",
+    "en": [
+      "Channel lists update on their own when you open the app if more than 1 hour has passed (it was 12). On iPhone and Android, also when you come back to the app.",
+      "Android TV: OK on the remote now shows the buttons (pause, picture format, settings) with the channel full screen. Press OK again, or Back when the buttons are hidden, to open the channels.",
+      "Android TV: the buttons no longer vanish at once when you resume with the remote's pause key, and they also show after opening the channels."
+    ],
+    "es": [
+      "Las listas de canales se actualizan solas al abrir la app si ha pasado más de 1 hora (antes, 12). En iPhone y Android, también al volver a la app.",
+      "Android TV: OK en el mando ahora saca los botones (pausa, formato de pantalla, ajustes) con el canal a pantalla completa. Pulsa OK otra vez, o Atrás cuando no se vean los botones, para abrir los canales.",
+      "Android TV: los botones ya no desaparecen de golpe al reanudar con la tecla de pausa del mando, y también salen después de abrir los canales."
+    ]
+  },
+  {
     "version": "2.1.0",
     "date": "2026-12-22",
     "en": [

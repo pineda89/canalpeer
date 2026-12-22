@@ -54,16 +54,22 @@ desktop-mac:
 
 # VLCKit plays the core's MPEG-TS (AVPlayer only takes HLS); a pinned binary
 # from VideoLAN, kept out of git.
-VLCKIT := MobileVLCKit-3.3.17-21ce5c0e-cb1e02fb
-VLCKIT_SHA256 := fb2d38633fec6eb2ecbad56dc99ed765f3b416708fe48c50ca6a79f7a7012ac1
+VLCKIT := VLCKit-4.0-20261217-1231
+VLCKIT_SHA256 := e591ce378ebcb8ee3f8d1317b880cfd9aa40d52a5572a1cf322c8b90de681270
 
+# The zip (874 MB) holds every Apple platform: a new xcframework takes the two
+# iOS slices, so its Info.plist lists only those.
 ios-vendor:
-	@test -d ios/Vendor/MobileVLCKit.xcframework || { \
+	@test -d ios/Vendor/VLCKit.xcframework || { \
 	  mkdir -p ios/Vendor && cd ios/Vendor && \
-	  curl -sSfLO https://download.videolan.org/pub/cocoapods/prod/$(VLCKIT).tar.xz && \
-	  echo "$(VLCKIT_SHA256)  $(VLCKIT).tar.xz" | shasum -a 256 -c && \
-	  tar -xJf $(VLCKIT).tar.xz --strip-components 1 MobileVLCKit-binary/MobileVLCKit.xcframework MobileVLCKit-binary/COPYING.txt && \
-	  rm $(VLCKIT).tar.xz; }
+	  curl -sSfLO https://download.videolan.org/pub/cocoapods/prod/$(VLCKIT).zip && \
+	  echo "$(VLCKIT_SHA256)  $(VLCKIT).zip" | shasum -a 256 -c && \
+	  unzip -qo $(VLCKIT).zip COPYING.txt 'VLCKit.xcframework/ios-*/VLCKit.framework/*' -d $(VLCKIT) && \
+	  mv $(VLCKIT)/COPYING.txt . && \
+	  xcodebuild -create-xcframework -output VLCKit.xcframework \
+	    -framework $(VLCKIT)/VLCKit.xcframework/ios-arm64/VLCKit.framework \
+	    -framework $(VLCKIT)/VLCKit.xcframework/ios-arm64_x86_64-simulator/VLCKit.framework && \
+	  rm -r $(VLCKIT) $(VLCKIT).zip; }
 
 ios-framework: snapshot
 	rm -rf $(BUILDDIR) && mkdir -p $(BUILDDIR)

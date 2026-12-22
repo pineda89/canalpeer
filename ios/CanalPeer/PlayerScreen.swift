@@ -380,9 +380,11 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
 
     /// VLC's clock; nil while it is wrong: just opened it can say hours or below zero, and after a stall it is ahead.
     private var clockMs: Int64? {
-        let t = Int64(vlc.time.intValue)
-        guard Date() >= trustClockAt, t >= 0, vod || Double(t) < Date().timeIntervalSince(openedOn) * 1000 + 3_000 else { return nil }
-        return t
+        let t = Int64(vlc.time.intValue), length = Int64(vlc.media?.length.intValue ?? 0)
+        let open = Date().timeIntervalSince(openedOn)
+        // Later on a live clock may well be ahead: it jumps over the pieces the core skips.
+        let sane = vod ? length <= 0 || t <= length : open > 10 || Double(t) < open * 1000 + 3_000
+        return Date() >= trustClockAt && t >= 0 && sane ? t : nil
     }
 
     private func poll() {

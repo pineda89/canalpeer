@@ -65,10 +65,10 @@ ios-vendor:
 	  curl -sSfLO https://download.videolan.org/pub/cocoapods/prod/$(VLCKIT).zip && \
 	  echo "$(VLCKIT_SHA256)  $(VLCKIT).zip" | shasum -a 256 -c && \
 	  unzip -qo $(VLCKIT).zip COPYING.txt 'VLCKit.xcframework/ios-*/VLCKit.framework/*' -d $(VLCKIT) && \
+	  mv $(VLCKIT)/COPYING.txt . && \
 	  xcodebuild -create-xcframework -output VLCKit.xcframework \
 	    -framework $(VLCKIT)/VLCKit.xcframework/ios-arm64/VLCKit.framework \
 	    -framework $(VLCKIT)/VLCKit.xcframework/ios-arm64_x86_64-simulator/VLCKit.framework && \
-	  mv $(VLCKIT)/COPYING.txt . && \
 	  rm -r $(VLCKIT) $(VLCKIT).zip; }
 
 ios-framework: snapshot

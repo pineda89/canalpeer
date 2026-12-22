@@ -113,9 +113,9 @@ struct GuideView: View {
         .onAppear { if scenePhase == .active { model.startLive() } }
         .onChange(of: scenePhase) {
             if $0 == .active { model.startLive() } else { model.stopLive() }
-            if $0 == .background { player.stop() } // nothing downloads or uploads in the background
+            if $0 == .active { player.stopPip() }
+            if $0 == .background { player.leave() } // nothing downloads or uploads there without the small window
         }
-        .onChange(of: player.ended) { if $0 { player.stop() } } // the movie ended
         .onChange(of: player.current) { UIApplication.shared.isIdleTimerDisabled = $0 != nil }
         // Stopped (and not showing which TV took it): back to the guide.
         .onChange(of: player.current == nil && player.sentTo == nil) {

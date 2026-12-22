@@ -42,6 +42,7 @@ targets:
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIUserInterfaceStyle: Dark
+        UIBackgroundModes: [audio] # picture in picture needs it
         UIAppFonts: [Outfit-Regular.ttf, Outfit-SemiBold.ttf, Outfit-Bold.ttf]
         UIApplicationSupportsIndirectInputEvents: true
         UISupportedInterfaceOrientations:

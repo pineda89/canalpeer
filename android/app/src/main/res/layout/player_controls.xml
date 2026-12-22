@@ -38,7 +38,7 @@
 
         <TextView
             android:id="@+id/forward5"
-            android:nextFocusDown="@id/volumeButton"
+            android:nextFocusDown="@+id/channelsButton"
             style="@style/ControlText"
             android:contentDescription="@string/forward5"
             android:focusable="true"
@@ -118,7 +118,7 @@
             android:src="@drawable/ic_fullscreen" />
     </LinearLayout>
 
-    <!-- Touch screens only: back to the guide (a TV opens it with OK). -->
+    <!-- Back to the guide. On a TV the remote's OK opens the controls on it, so OK twice is the guide. -->
     <TextView
         android:id="@+id/channelsButton"
         android:layout_width="wrap_content"
@@ -126,8 +126,10 @@
         android:layout_gravity="bottom|end"
         android:layout_margin="16dp"
         android:background="@drawable/control_bg"
+        android:focusable="true"
         android:fontFamily="@font/outfit"
         android:gravity="center"
+        android:nextFocusUp="@id/playPause"
         android:paddingHorizontal="18dp"
         android:text="@string/guide_channels"
         android:textColor="@color/ink"

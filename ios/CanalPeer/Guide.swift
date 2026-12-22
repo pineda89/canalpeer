@@ -119,6 +119,7 @@ private let waitingEvery: UInt64 = 5 // s: the first refresh lands within its 20
     private(set) var recentAt: [String: Int64] = [:] // id → when it played, for Recientes' details
     var playing: PlayContext?
     private var poll: Task<Void, Never>?
+    private var refreshingStale = false
 
     func reload() async {
         let (l, g) = await Task.detached {
@@ -132,8 +133,11 @@ private let waitingEvery: UInt64 = 5 // s: the first refresh lands within its 20
         version += 1
     }
 
-    /// Downloads the lists older than 12 h, then shows them.
+    /// Downloads the lists older than 1 h, then shows them. One at a time: at launch the guide asks twice.
     func refreshStale() async {
+        guard !refreshingStale else { return }
+        refreshingStale = true
+        defer { refreshingStale = false }
         await Task.detached { MobileListsRefreshStale(dataDir) }.value
         await reload()
     }

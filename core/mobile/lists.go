@@ -116,7 +116,7 @@ func ListsRefresh(dataDir, id string, force bool) string {
 	return listsJSON(s.Refresh(context.Background(), id, force))
 }
 
-// ListsRefreshStale refreshes the lists older than 12 h. It blocks: call it
+// ListsRefreshStale refreshes the lists older than 1 h. It blocks: call it
 // off the main thread.
 func ListsRefreshStale(dataDir string) {
 	if s, err := openLists(dataDir); err == nil {

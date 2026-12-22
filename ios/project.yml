@@ -21,7 +21,7 @@ targets:
     dependencies:
       - framework: Frameworks/Mobile.xcframework
         embed: false
-      - framework: Vendor/MobileVLCKit.xcframework
+      - framework: Vendor/VLCKit.xcframework
         embed: true
       - sdk: libc++.tbd
       # Go's resolver calls res_ninit and friends.

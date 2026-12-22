@@ -288,7 +288,8 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     private var seeking = false // the viewer jumped: the stall that follows is theirs, not a cut
     private var audioChoice: String? // kept across reopens, which reset the player's own
     private var toastTask: Task<Void, Never>?
-    private var pipAsked = false // by the button, not by leaving
+    private var pipAsked = false // by the button, and the app not left since
+    private var returns = 0 // times the app has come back to the front
     private var picture = Picture.fit
     private var pictureSize = CGSize.zero
 
@@ -629,8 +630,15 @@ extension PlayerModel: AVPictureInPictureControllerDelegate, AVPictureInPictureS
     func startPip() { pip?.startPictureInPicture() }
     func stopPip() { pip?.stopPictureInPicture() }
 
+    /// The app is in front again: the video goes back in its place, but a window asked for here stays.
+    func back() {
+        returns += 1
+        if !pipAsked { stopPip() }
+    }
+
     /// The app went to the background: only the small window keeps the channel going.
     func leave() {
+        pipAsked = false
         if paused && !inPip { return stop() }
         stopUnlessPip(after: 2) // iOS says the window is open a moment later
     }
@@ -638,8 +646,9 @@ extension PlayerModel: AVPictureInPictureControllerDelegate, AVPictureInPictureS
     private func stopUnlessPip(after s: Double) {
         let app = UIApplication.shared
         let task = app.beginBackgroundTask()
+        let n = returns
         DispatchQueue.main.asyncAfter(deadline: .now() + s) {
-            if !self.inPip && app.applicationState == .background { self.stop() }
+            if self.returns == n && !self.inPip && app.applicationState == .background { self.stop() }
             app.endBackgroundTask(task)
         }
     }

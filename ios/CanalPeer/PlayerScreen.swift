@@ -127,6 +127,7 @@ struct PlayerScreen: View {
                             picture = picture.next
                             model.say(t("picture_" + picture.rawValue))
                         }
+                        .accessibilityValue(t("picture_" + picture.rawValue))
                     }
                     button(landscape ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                            t("fullscreen")) { rotate(!landscape) }

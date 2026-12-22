@@ -46,6 +46,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.util.EventLogger
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.TimeBar
@@ -266,6 +267,7 @@ class PlayerActivity : Activity(), GuideHost {
             Control.PLAY_PAUSE -> player?.let { it.playWhenReady = !it.playWhenReady }
             Control.AUDIO -> chooseAudio()
             Control.SUBTITLES -> chooseSubtitles()
+            Control.PICTURE -> nextPicture()
             Control.INFO -> toggleInfo()
             Control.STOP -> leave()
             Control.SETTINGS -> settings.open(returnTo = findViewById(if (guideShown()) R.id.guide_settings else R.id.settingsButton))
@@ -361,8 +363,10 @@ class PlayerActivity : Activity(), GuideHost {
     private fun pipAllowed() = Build.VERSION.SDK_INT >= 26 && touch &&
         packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
+    @OptIn(UnstableApi::class)
     private fun enterPip() {
         if (Build.VERSION.SDK_INT < 26 || !pipAllowed() || isInPictureInPictureMode) return
+        view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT // before the window shrinks, not after
         enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
     }
 
@@ -372,6 +376,7 @@ class PlayerActivity : Activity(), GuideHost {
         guide.relayout()
         if (guideShown() && rotateToFullscreen(touch, c.smallestScreenWidthDp,
                 c.orientation == Configuration.ORIENTATION_PORTRAIT, playingId() != null)) hideGuide()
+        renderControls() // the picture format is for sideways only
     }
 
     override fun onPictureInPictureModeChanged(inPip: Boolean, config: Configuration) {
@@ -543,15 +548,27 @@ class PlayerActivity : Activity(), GuideHost {
 
     private fun subtitleOptions(p: Player) = trackOptions(p.currentTracks, C.TRACK_TYPE_TEXT)
 
-    // The remote's MENU: straight to the one choice there is, or a list of both.
+    // The remote's MENU: the picture format, and the tracks there is a choice of.
     private fun openMenu() {
-        if (!hasSubtitles()) return chooseAudio()
-        if (!hasAudioChoice()) return chooseSubtitles()
+        val items = listOfNotNull(
+            Control.PICTURE to R.string.picture,
+            if (hasAudioChoice()) Control.AUDIO to R.string.audio_track else null,
+            if (hasSubtitles()) Control.SUBTITLES to R.string.subtitles else null,
+        )
         AlertDialog.Builder(this)
-            .setItems(arrayOf(getString(R.string.audio_track), getString(R.string.subtitles))) { _, i ->
-                if (i == 0) chooseAudio() else chooseSubtitles()
-            }
+            .setItems(items.map { getString(it.second) }.toTypedArray()) { _, i -> control(items[i].first) }
             .show()
+    }
+
+    private fun nextPicture() {
+        picture = picture.next()
+        renderControls()
+        seekToast?.cancel()
+        seekToast = Toast.makeText(this, when (picture) {
+            Picture.FIT -> R.string.picture_fit
+            Picture.FILL -> R.string.picture_fill
+            Picture.STRETCH -> R.string.picture_stretch
+        }, Toast.LENGTH_SHORT).also { it.show() }
     }
 
     private fun chooseSubtitles() {
@@ -696,7 +713,7 @@ class PlayerActivity : Activity(), GuideHost {
         view.setOnTouchListener { _, e -> gestures.onTouchEvent(e); true }
         button(R.id.back5) { jump(-SEEK_STEP_MS) }
         button(R.id.forward5) { jump(SEEK_STEP_MS) }
-        for (id in listOf(R.id.playPause, R.id.stop, R.id.infoButton, R.id.settingsButton, R.id.audioButton, R.id.subtitlesButton))
+        for (id in listOf(R.id.playPause, R.id.stop, R.id.infoButton, R.id.settingsButton, R.id.audioButton, R.id.subtitlesButton, R.id.pictureButton))
             button(id) { control(controlFor(id)!!) }
         button(R.id.fullscreen) { setFullscreen(!fullscreen) }
         if (touch) { // the remote's OK opens the guide on a TV; a touch screen has this
@@ -753,7 +770,15 @@ class PlayerActivity : Activity(), GuideHost {
 
     private fun paused() = player?.playWhenReady == false
 
+    @OptIn(UnstableApi::class)
     private fun renderControls() {
+        val portrait = touch && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        view.resizeMode = when (shownPicture(picture, guideShown(), isInPictureInPictureMode, portrait)) {
+            Picture.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+            Picture.FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            Picture.STRETCH -> AspectRatioFrameLayout.RESIZE_MODE_FILL // Media3's "fill" deforms
+        }
+        findViewById<View>(R.id.pictureButton).visibility = if (portrait) View.GONE else View.VISIBLE
         // A picture in picture window is too small to touch anything in.
         // The guide has its own row under the mini.
         controlsView.visibility = if ((controls.visible(paused()) || settings.isOpen) && !isInPictureInPictureMode && !guideShown()) View.VISIBLE else View.GONE

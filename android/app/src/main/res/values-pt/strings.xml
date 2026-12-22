@@ -35,6 +35,10 @@
     <string name="single_audio">Só uma faixa de áudio</string>
     <string name="subtitles">Legendas</string>
     <string name="subtitles_off">Não</string>
+    <string name="picture">Formato da imagem</string>
+    <string name="picture_fit">Ajustar</string>
+    <string name="picture_fill">Preencher</string>
+    <string name="picture_stretch">Esticar</string>
     <string name="track_n">Faixa %d</string>
     <string name="version">Versão %s</string>
     <string name="update_downloading">A transferir a atualização…</string>

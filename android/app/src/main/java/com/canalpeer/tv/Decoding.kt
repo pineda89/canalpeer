@@ -44,3 +44,10 @@ private const val UPLOAD_LEVEL = "upload_level"
 var Context.uploadLevel: String
     get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(UPLOAD_LEVEL, "unlimited") ?: "unlimited"
     set(level) = getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(UPLOAD_LEVEL, level).apply()
+
+private const val PICTURE = "picture"
+
+/** How the full-screen picture fills the screen, for every channel; [Picture.FIT] by default. */
+var Context.picture: Picture
+    get() = pictureOf(getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PICTURE, null))
+    set(p) = getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(PICTURE, p.id).apply()

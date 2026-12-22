@@ -35,6 +35,10 @@
     <string name="single_audio">Only one audio track</string>
     <string name="subtitles">Subtitles</string>
     <string name="subtitles_off">Off</string>
+    <string name="picture">Picture format</string>
+    <string name="picture_fit">Fit</string>
+    <string name="picture_fill">Fill</string>
+    <string name="picture_stretch">Stretch</string>
     <string name="track_n">Track %d</string>
     <string name="version">Version %s</string>
     <string name="update_downloading">Downloading update…</string>

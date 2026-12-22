@@ -4,11 +4,15 @@
     "date": "",
     "en": [
       "Android: a picture format button with Fit, Fill (crops the edges) and Stretch, to use the whole screen. On a phone it shows sideways; on a TV, next to the guide's small picture or with the MENU key. Fill can also crop low subtitles.",
-      "iPhone: a picture format button with Fit, Fill (crops the edges) and Stretch, to use the whole screen. It shows with the phone sideways. Fill can also crop low subtitles."
+      "iPhone: a picture format button with Fit, Fill (crops the edges) and Stretch, to use the whole screen. It shows with the phone sideways. Fill can also crop low subtitles.",
+      "iPhone: picture in picture. Leave the app and the channel goes on in a small window; closing it or locking the phone stops the channel. Subtitles do not show in the small window.",
+      "iPhone: the app is about half the size to download."
     ],
     "es": [
       "Android: un botón de formato de pantalla con Ajustar, Rellenar (recorta los bordes) y Estirar, para aprovechar toda la pantalla. En el móvil aparece en horizontal; en la TV, junto a la miniatura de la guía o con la tecla MENÚ. Rellenar también puede recortar los subtítulos muy bajos.",
-      "iPhone: un botón de formato de pantalla con Ajustar, Rellenar (recorta los bordes) y Estirar, para aprovechar toda la pantalla. Aparece con el móvil en horizontal. Rellenar también puede recortar los subtítulos muy bajos."
+      "iPhone: un botón de formato de pantalla con Ajustar, Rellenar (recorta los bordes) y Estirar, para aprovechar toda la pantalla. Aparece con el móvil en horizontal. Rellenar también puede recortar los subtítulos muy bajos.",
+      "iPhone: imagen dentro de imagen (PiP). Al salir de la app, el canal sigue en una ventanita; al cerrarla o bloquear el móvil, se para. Los subtítulos no se ven en la ventanita.",
+      "iPhone: la descarga de la app ocupa más o menos la mitad."
     ]
   },
   {

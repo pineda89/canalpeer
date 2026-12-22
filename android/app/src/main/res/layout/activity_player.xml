@@ -3,7 +3,8 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000">
+    android:background="#000000"
+    android:clipChildren="false">
 
     <!-- The guide, under the video: the video moves over its mini slot and is never
          re-parented (that would recreate the surface and cut the picture). -->
@@ -18,7 +19,8 @@
     <FrameLayout
         android:id="@+id/video"
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_height="match_parent"
+        android:clipChildren="false">
 
         <androidx.media3.ui.PlayerView
             android:id="@+id/player"

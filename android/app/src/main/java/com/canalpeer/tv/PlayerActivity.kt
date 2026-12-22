@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.media.AudioManager
 import android.os.Build
@@ -22,6 +23,7 @@ import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -46,9 +48,12 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.util.EventLogger
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.TimeBar
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -167,6 +172,7 @@ class PlayerActivity : Activity(), GuideHost {
         guideBox = findViewById(R.id.guide_container)
         videoBox = findViewById(R.id.video)
         guide = GuideView(this, guideBox as FrameLayout, this) // before the controls: they render its row too
+        useCutout()
         setUpControls()
         // The mini slot moves with the guide's layout (a pane change, its 16:9 height): the video follows.
         guideBox.viewTreeObserver.addOnGlobalLayoutListener { if (guideShown()) placeVideo() }
@@ -266,6 +272,7 @@ class PlayerActivity : Activity(), GuideHost {
             Control.PLAY_PAUSE -> player?.let { it.playWhenReady = !it.playWhenReady }
             Control.AUDIO -> chooseAudio()
             Control.SUBTITLES -> chooseSubtitles()
+            Control.PICTURE -> nextPicture()
             Control.INFO -> toggleInfo()
             Control.STOP -> leave()
             Control.SETTINGS -> settings.open(returnTo = findViewById(if (guideShown()) R.id.guide_settings else R.id.settingsButton))
@@ -363,6 +370,7 @@ class PlayerActivity : Activity(), GuideHost {
 
     private fun enterPip() {
         if (Build.VERSION.SDK_INT < 26 || !pipAllowed() || isInPictureInPictureMode) return
+        showPicture(Picture.FIT) // before the window shrinks, not after
         enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
     }
 
@@ -372,6 +380,7 @@ class PlayerActivity : Activity(), GuideHost {
         guide.relayout()
         if (guideShown() && rotateToFullscreen(touch, c.smallestScreenWidthDp,
                 c.orientation == Configuration.ORIENTATION_PORTRAIT, playingId() != null)) hideGuide()
+        renderControls() // the picture format is for sideways only
     }
 
     override fun onPictureInPictureModeChanged(inPip: Boolean, config: Configuration) {
@@ -543,15 +552,27 @@ class PlayerActivity : Activity(), GuideHost {
 
     private fun subtitleOptions(p: Player) = trackOptions(p.currentTracks, C.TRACK_TYPE_TEXT)
 
-    // The remote's MENU: straight to the one choice there is, or a list of both.
+    // The remote's MENU: the picture format, and the tracks there is a choice of.
     private fun openMenu() {
-        if (!hasSubtitles()) return chooseAudio()
-        if (!hasAudioChoice()) return chooseSubtitles()
+        val items = listOfNotNull(
+            Control.PICTURE to R.string.picture,
+            if (hasAudioChoice()) Control.AUDIO to R.string.audio_track else null,
+            if (hasSubtitles()) Control.SUBTITLES to R.string.subtitles else null,
+        )
         AlertDialog.Builder(this)
-            .setItems(arrayOf(getString(R.string.audio_track), getString(R.string.subtitles))) { _, i ->
-                if (i == 0) chooseAudio() else chooseSubtitles()
-            }
+            .setItems(items.map { getString(it.second) }.toTypedArray()) { _, i -> control(items[i].first) }
             .show()
+    }
+
+    private fun nextPicture() {
+        picture = picture.next()
+        renderControls()
+        seekToast?.cancel()
+        seekToast = Toast.makeText(this, when (picture) {
+            Picture.FIT -> R.string.picture_fit
+            Picture.FILL -> R.string.picture_fill
+            Picture.STRETCH -> R.string.picture_stretch
+        }, Toast.LENGTH_SHORT).also { it.show() }
     }
 
     private fun chooseSubtitles() {
@@ -696,7 +717,7 @@ class PlayerActivity : Activity(), GuideHost {
         view.setOnTouchListener { _, e -> gestures.onTouchEvent(e); true }
         button(R.id.back5) { jump(-SEEK_STEP_MS) }
         button(R.id.forward5) { jump(SEEK_STEP_MS) }
-        for (id in listOf(R.id.playPause, R.id.stop, R.id.infoButton, R.id.settingsButton, R.id.audioButton, R.id.subtitlesButton))
+        for (id in listOf(R.id.playPause, R.id.stop, R.id.infoButton, R.id.settingsButton, R.id.audioButton, R.id.subtitlesButton, R.id.pictureButton))
             button(id) { control(controlFor(id)!!) }
         button(R.id.fullscreen) { setFullscreen(!fullscreen) }
         if (touch) { // the remote's OK opens the guide on a TV; a touch screen has this
@@ -753,7 +774,48 @@ class PlayerActivity : Activity(), GuideHost {
 
     private fun paused() = player?.playWhenReady == false
 
+    private var cutout = Insets.NONE // the camera's side of the window, unless a system bar covers it
+
+    // A phone's window reaches both ends of the screen. Everything in it stays clear of the
+    // camera, except a picture that fills the screen (showPicture).
+    private fun useCutout() {
+        if (Build.VERSION.SDK_INT < 28 || !touch) return
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        val content = findViewById<ViewGroup>(android.R.id.content)
+        content.clipToPadding = false
+        content.clipChildren = false
+        content.setBackgroundColor(Color.BLACK) // beside the camera
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, i ->
+            val c = i.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val bars = i.getInsets(WindowInsetsCompat.Type.systemBars())
+            cutout = Insets.of(if (bars.left == 0) c.left else 0, if (bars.top == 0) c.top else 0,
+                if (bars.right == 0) c.right else 0, if (bars.bottom == 0) c.bottom else 0)
+            content.setPadding(cutout.left, cutout.top, cutout.right, cutout.bottom)
+            renderControls()
+            ViewCompat.onApplyWindowInsets(v, i.inset(cutout)) // Android 11 would pad for the camera again
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun showPicture(p: Picture) {
+        view.resizeMode = when (p) {
+            Picture.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+            Picture.FILL -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            Picture.STRETCH -> AspectRatioFrameLayout.RESIZE_MODE_FILL // Media3's "fill" deforms
+        }
+        val over = if (p == Picture.FIT) Insets.NONE else cutout
+        val lp = view.layoutParams as FrameLayout.LayoutParams
+        if (lp.leftMargin == -over.left && lp.topMargin == -over.top && lp.rightMargin == -over.right && lp.bottomMargin == -over.bottom) return
+        lp.setMargins(-over.left, -over.top, -over.right, -over.bottom)
+        view.layoutParams = lp
+    }
+
     private fun renderControls() {
+        val portrait = touch && resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        showPicture(shownPicture(picture, guideShown(), isInPictureInPictureMode, portrait))
+        findViewById<View>(R.id.pictureButton).visibility = if (portrait) View.GONE else View.VISIBLE
         // A picture in picture window is too small to touch anything in.
         // The guide has its own row under the mini.
         controlsView.visibility = if ((controls.visible(paused()) || settings.isOpen) && !isInPictureInPictureMode && !guideShown()) View.VISIBLE else View.GONE

@@ -1,5 +1,17 @@
 [
   {
+    "version": "2.1.0",
+    "date": "",
+    "en": [
+      "Android: a picture format button with Fit, Fill (crops the edges) and Stretch, to use the whole screen. On a phone it shows sideways; on a TV, next to the guide's small picture or with the MENU key. Fill can also crop low subtitles.",
+      "iPhone: a picture format button with Fit, Fill (crops the edges) and Stretch, to use the whole screen. It shows with the phone sideways. Fill can also crop low subtitles."
+    ],
+    "es": [
+      "Android: un botón de formato de pantalla con Ajustar, Rellenar (recorta los bordes) y Estirar, para aprovechar toda la pantalla. En el móvil aparece en horizontal; en la TV, junto a la miniatura de la guía o con la tecla MENÚ. Rellenar también puede recortar los subtítulos muy bajos.",
+      "iPhone: un botón de formato de pantalla con Ajustar, Rellenar (recorta los bordes) y Estirar, para aprovechar toda la pantalla. Aparece con el móvil en horizontal. Rellenar también puede recortar los subtítulos muy bajos."
+    ]
+  },
+  {
     "version": "2.0.0",
     "date": "2026-12-21",
     "en": [

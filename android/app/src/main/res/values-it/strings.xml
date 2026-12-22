@@ -35,6 +35,10 @@
     <string name="single_audio">Una sola traccia audio</string>
     <string name="subtitles">Sottotitoli</string>
     <string name="subtitles_off">No</string>
+    <string name="picture">Formato immagine</string>
+    <string name="picture_fit">Adatta</string>
+    <string name="picture_fill">Riempi</string>
+    <string name="picture_stretch">Allunga</string>
     <string name="track_n">Traccia %d</string>
     <string name="version">Versione %s</string>
     <string name="update_downloading">Download dell\'aggiornamento…</string>

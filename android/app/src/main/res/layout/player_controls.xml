@@ -104,6 +104,13 @@
             android:contentDescription="@string/info_button"
             android:src="@drawable/ic_info" />
 
+        <!-- Hidden on a phone held upright: the row is full and the picture always fits. -->
+        <ImageButton
+            android:id="@+id/pictureButton"
+            style="@style/ControlIconTop"
+            android:contentDescription="@string/picture"
+            android:src="@drawable/ic_picture" />
+
         <ImageButton
             android:id="@+id/fullscreen"
             style="@style/ControlIconTop"

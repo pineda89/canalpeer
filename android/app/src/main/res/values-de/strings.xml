@@ -35,6 +35,10 @@
     <string name="single_audio">Nur eine Tonspur</string>
     <string name="subtitles">Untertitel</string>
     <string name="subtitles_off">Aus</string>
+    <string name="picture">Bildformat</string>
+    <string name="picture_fit">Anpassen</string>
+    <string name="picture_fill">Füllen</string>
+    <string name="picture_stretch">Strecken</string>
     <string name="track_n">Spur %d</string>
     <string name="version">Version %s</string>
     <string name="update_downloading">Update wird heruntergeladen…</string>

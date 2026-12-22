@@ -386,6 +386,8 @@ class GuideView(private val activity: Activity, private val container: ViewGroup
         controlRow?.let {
             it.visibility = if (playing == null) View.GONE else View.VISIBLE
             it.findViewById<View>(R.id.guide_audio).visibility = if (host.hasAudioChoice()) View.VISIBLE else View.GONE
+            // Not on a phone sideways: its column is narrower, and the button is over the video.
+            it.findViewById<View>(R.id.guide_picture).visibility = if (tv) View.VISIBLE else View.GONE
             it.findViewById<View>(R.id.guide_subtitles).visibility = if (host.hasSubtitles()) View.VISIBLE else View.GONE
         }
         if (!phone) return

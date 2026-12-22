@@ -208,6 +208,12 @@
                         android:visibility="gone" />
 
                     <ImageButton
+                        android:id="@+id/guide_picture"
+                        style="@style/GuideControl"
+                        android:contentDescription="@string/picture"
+                        android:src="@drawable/ic_picture" />
+
+                    <ImageButton
                         android:id="@+id/guide_info_button"
                         style="@style/GuideControl"
                         android:contentDescription="@string/info_button"

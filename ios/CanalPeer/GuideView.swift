@@ -6,6 +6,7 @@ import SwiftUI
 struct GuideView: View {
     @StateObject private var model = GuideModel()
     @StateObject private var player = PlayerModel() // one player and one VideoView for the whole app
+    @AppStorage("picture") private var picture = Picture.fit
     @State private var full = false
     @State private var focus = false // Canales: scroll the pane to the playing channel once its rows are in
     @State private var node: GuideNode = .openLink
@@ -32,6 +33,11 @@ struct GuideView: View {
         let tick: Int
     }
 
+    private struct Shown: Equatable {
+        let picture: Picture
+        let size: CGSize
+    }
+
     var body: some View {
         ZStack {
             Color.bg.ignoresSafeArea()
@@ -51,6 +57,10 @@ struct GuideView: View {
                 .position(x: r.midX, y: r.midY)
                 .opacity(player.current == nil || r.isEmpty ? 0 : 1)
                 .allowsHitTesting(false)
+                // The guide's slot and a phone held upright show it whole.
+                .onChange(of: Shown(picture: full && r.width > r.height ? picture : .fit, size: r.size)) {
+                    player.apply($0.picture, in: $0.size)
+                }
             }
             .ignoresSafeArea()
         }

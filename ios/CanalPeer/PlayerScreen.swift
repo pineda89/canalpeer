@@ -6,10 +6,18 @@ import SwiftUI
 private let seekStepMs: Int64 = 5_000
 private let liveMs: Int64 = 13_000 // the core never jumps nearer than ~12 s to the edge
 
+/// How the full-screen picture fills the screen: whole with bars, cropped, or deformed. In the button's order.
+enum Picture: String, CaseIterable {
+    case fit, fill, stretch
+
+    var next: Picture { Self.allCases[(Self.allCases.firstIndex(of: self)! + 1) % Self.allCases.count] }
+}
+
 /// Full screen over the guide's video: controls, Canales back to the guide, ✕ stops.
 struct PlayerScreen: View {
     @ObservedObject var model: PlayerModel
     let onChannels: () -> Void
+    @AppStorage("picture") private var picture = Picture.fit
     @State private var controls = true
     @State private var info = false
     @State private var landscape = false
@@ -35,7 +43,7 @@ struct PlayerScreen: View {
                         .foregroundStyle(Color.text)
                         .padding(24)
                 }
-                if controls { controlsLayer.transition(.opacity) }
+                if controls { GeometryReader { g in controlsLayer(wide: g.size.width > g.size.height) }.transition(.opacity) }
                 else if let toast = model.toast { // a zap's "n/N · Name"
                     VStack {
                         Text(toast).font(.outfit(.callout, .semibold)).foregroundStyle(Color.accent)
@@ -86,7 +94,7 @@ struct PlayerScreen: View {
         return model.overlay
     }
 
-    private var controlsLayer: some View {
+    private func controlsLayer(wide: Bool) -> some View {
         ZStack {
             Color.bg.opacity(0.45).ignoresSafeArea().allowsHitTesting(false)
             // While a message is up (finding, loading, failed) there is nothing to seek: the message wins.
@@ -114,6 +122,12 @@ struct PlayerScreen: View {
                     button("tv", t("send_to_tv")) { sending = true }
                     button(info ? "info.circle.fill" : "info.circle", t("info_button")) { info.toggle() }
                     button("gearshape", t("settings")) { settings = true }
+                    if wide { // upright the picture is always whole
+                        button("rectangle.arrowtriangle.2.outward", t("picture")) {
+                            picture = picture.next
+                            model.say(t("picture_" + picture.rawValue))
+                        }
+                    }
                     button(landscape ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                            t("fullscreen")) { rotate(!landscape) }
                 }
@@ -331,6 +345,16 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
     func chooseSubtitles(_ id: Int32) {
         subtitleChoice = id
         vlc.currentVideoSubTitleIndex = id
+    }
+
+    /// VLC copies the strings and keeps them for the streams it opens later.
+    func apply(_ p: Picture, in size: CGSize) {
+        let screen = "\(Int(size.width)):\(Int(size.height))"
+        screen.withCString {
+            let s = UnsafeMutablePointer(mutating: $0)
+            vlc.videoCropGeometry = p == .fill ? s : nil
+            vlc.videoAspectRatio = p == .stretch ? s : nil
+        }
     }
 
     private func poll() {

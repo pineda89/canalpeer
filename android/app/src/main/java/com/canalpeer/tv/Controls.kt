@@ -47,11 +47,6 @@ fun upDownAction(vod: Boolean, inContext: Boolean) = when {
     else -> UpDown.NONE
 }
 
-enum class Ok { CONTROLS, GUIDE }
-
-/** A movie keeps its seek controls on OK; a live channel opens the guide. */
-fun okAction(vod: Boolean) = if (vod) Ok.CONTROLS else Ok.GUIDE
-
 enum class Control { PLAY_PAUSE, AUDIO, SUBTITLES, PICTURE, INFO, STOP, SETTINGS }
 
 /** The over-video controls and the row under the guide's mini video press the same handlers. */

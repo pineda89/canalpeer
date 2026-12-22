@@ -300,6 +300,7 @@ class PlayerActivity : Activity(), GuideHost {
 
     private fun showGuide() {
         controls.hide()
+        renderControls() // gone before the guide shows: else Android moves Channels' focus to the guide's Pause
         guideBox.visibility = View.VISIBLE
         guide.open(atPlaying = true)
         LivePoll.poll() // its Live pane is empty until a poll answers
@@ -459,12 +460,17 @@ class PlayerActivity : Activity(), GuideHost {
 
     private fun controlsShown() = controlsView.visibility == View.VISIBLE
 
-    // TV: the controls open on the centre button, or on Stop while a message covers it.
-    private fun showControls() {
+    // TV: the controls open on Play/pause for a movie or the pause key, else on Channels. A
+    // message covers Play/pause, and a movie has no Channels: then on Stop.
+    private fun showControls(onPlay: Boolean) {
         controls.touched()
         render()
-        val centre = findViewById<View>(R.id.centre)
-        findViewById<View>(if (centre.visibility == View.VISIBLE) R.id.playPause else R.id.stop).requestFocus()
+        fun shown(id: Int) = findViewById<View>(id).visibility == View.VISIBLE
+        findViewById<View>(when {
+            onPlay && shown(R.id.centre) -> R.id.playPause
+            shown(R.id.channelsButton) -> R.id.channelsButton
+            else -> R.id.stop
+        }).requestFocus()
     }
 
     // The player view holds focus and would swallow keys before onKeyDown.
@@ -512,11 +518,11 @@ class PlayerActivity : Activity(), GuideHost {
             // Live: Up = the row above in the list it was picked from, Down = the row below.
             KeyEvent.KEYCODE_DPAD_DOWN -> if (upDown == UpDown.ZAP) zap(1) else jump(-MOVIE_STEP_MS)
             KeyEvent.KEYCODE_DPAD_UP -> if (upDown == UpDown.ZAP) zap(-1) else jump(MOVIE_STEP_MS)
-            // OK on a TV: the guide over a channel, the seek controls over a movie.
-            else -> if (touch) toggleInfo() else when (okAction(vod)) {
-                Ok.CONTROLS -> showControls()
-                Ok.GUIDE -> showGuide()
-            }
+            else -> if (touch) toggleInfo() else showControls(onPlay = vod)
+        }
+        // Also when resuming, and after the guide hid them: the controls answer the pause key.
+        if (event.keyCode in MEDIA_KEYS && !guideShown()) {
+            if (touch || controlsShown()) controls.touched() else showControls(onPlay = true)
         }
         render()
         return true
@@ -720,12 +726,7 @@ class PlayerActivity : Activity(), GuideHost {
         for (id in listOf(R.id.playPause, R.id.stop, R.id.infoButton, R.id.settingsButton, R.id.audioButton, R.id.subtitlesButton, R.id.pictureButton))
             button(id) { control(controlFor(id)!!) }
         button(R.id.fullscreen) { setFullscreen(!fullscreen) }
-        if (touch) { // the remote's OK opens the guide on a TV; a touch screen has this
-            findViewById<View>(R.id.channelsButton).apply {
-                visibility = View.VISIBLE
-                setOnClickListener { showGuide() }
-            }
-        }
+        findViewById<View>(R.id.channelsButton).setOnClickListener { showGuide() }
         if (touch) { // phones send; a TV is where channels go
             findViewById<View>(R.id.sendButton).visibility = View.VISIBLE
             button(R.id.sendButton) { if (contentId.isNotEmpty()) sendSheet.open(contentId) { last.let { dlnaBlock(it?.phase, it?.vod == true) } } }
@@ -840,6 +841,8 @@ class PlayerActivity : Activity(), GuideHost {
         findViewById<View>(R.id.audioButton).visibility = if (hasAudioChoice()) View.VISIBLE else View.GONE
         findViewById<View>(R.id.subtitlesButton).visibility = if (hasSubtitles()) View.VISIBLE else View.GONE
         if (guideShown()) guide.renderControls()
+        // On a TV a movie's bar takes its place; Back opens the guide there.
+        findViewById<View>(R.id.channelsButton).visibility = if (touch || last?.vod != true) View.VISIBLE else View.GONE
         val movie = last?.vod == true && p != null && p.duration != C.TIME_UNSET
         findViewById<View>(R.id.progress).visibility = if (movie) View.VISIBLE else View.GONE
         if (movie && p != null) {

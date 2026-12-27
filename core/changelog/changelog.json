@@ -1,5 +1,27 @@
 [
   {
+    "version": "2.1.2",
+    "date": "2026-12-27",
+    "en": [
+      "A \"Full screen\" button by the small video. Choosing the channel twice still works.",
+      "Choosing a channel that failed tries it again.",
+      "A channel list link pasted in Open link opens Add list.",
+      "Shorter, more precise messages.",
+      "Android: the new version notice also shows with the video small.",
+      "Android: Settings scrolls to the last option.",
+      "Android TV: fixes for moving through the guide and Manage lists with the remote."
+    ],
+    "es": [
+      "Botón «Pantalla completa» junto al vídeo pequeño. Elegir el canal dos veces sigue funcionando.",
+      "Al elegir un canal que ha fallado, se vuelve a intentar.",
+      "Si pegas el enlace de una lista en Abrir enlace, se abre Añadir lista.",
+      "Mensajes más cortos y precisos.",
+      "Android: el aviso de versión nueva sale también con el vídeo en pequeño.",
+      "Android: Ajustes se desplaza hasta la última opción.",
+      "Android TV: arreglos al moverse con el mando por la guía y Gestionar listas."
+    ]
+  },
+  {
     "version": "2.1.1",
     "date": "2026-12-22",
     "en": [

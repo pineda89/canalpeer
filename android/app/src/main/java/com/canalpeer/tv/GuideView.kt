@@ -525,7 +525,10 @@ class GuideView(private val activity: Activity, private val container: ViewGroup
             ?.findViewById<View>(R.id.input)?.requestFocus() ?: true
         search.visibility == View.VISIBLE && (rows.isEmpty() || search.text.isEmpty()) -> search.requestFocus()
         rows.isNotEmpty() -> channels.requestFocus()
-        else -> true
+        else -> { // no channels in between; the button takes no focus while nothing plays
+            root.findViewById<View>(R.id.guide_fullscreen)?.requestFocus()
+            true
+        }
     }
 
     private fun renderTree(focus: Node? = null) {

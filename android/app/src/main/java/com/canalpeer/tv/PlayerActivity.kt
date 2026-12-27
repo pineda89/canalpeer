@@ -828,7 +828,10 @@ class PlayerActivity : Activity(), GuideHost {
         // The guide has its own row under the mini.
         controlsView.visibility = if ((controls.visible(paused()) || settings.isOpen) && !isInPictureInPictureMode && !guideShown()) View.VISIBLE else View.GONE
         // While a message is up (finding, loading, failed) there is nothing to seek: the message wins.
-        findViewById<View>(R.id.centre).visibility = if (statusView.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        val message = statusView.visibility == View.VISIBLE
+        findViewById<View>(R.id.centre).visibility = if (message) View.GONE else View.VISIBLE
+        // Android follows nextFocus into a hidden group: the focus would vanish.
+        findViewById<View>(R.id.channelsButton).nextFocusUpId = if (message) View.NO_ID else R.id.playPause
         for (id in listOf(R.id.playPause, R.id.guide_play_pause)) findViewById<ImageButton>(id)?.apply { // the phone guide has no row of its own
             setImageResource(if (paused()) R.drawable.ic_play else R.drawable.ic_pause)
             contentDescription = getString(if (paused()) R.string.play else R.string.pause)

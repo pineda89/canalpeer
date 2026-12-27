@@ -266,6 +266,7 @@ class GuideView(private val activity: Activity, private val container: ViewGroup
                 renderControls()
             }
         }
+        root.findViewById<View>(R.id.guide_fullscreen)?.setOnClickListener { host.fullscreen() }
         gear?.setOnClickListener { host.openSettings(it) }
         if (phone) title.setOnClickListener { back() }
         val s = { id: Int -> activity.getString(id) }
@@ -383,6 +384,7 @@ class GuideView(private val activity: Activity, private val container: ViewGroup
     /** The player's controls under the mini video: only while something plays. */
     fun renderControls() {
         val playing = host.playingId()
+        root.findViewById<View>(R.id.guide_fullscreen)?.visibility = if (tv && playing != null) View.VISIBLE else View.GONE
         controlRow?.let {
             it.visibility = if (playing == null) View.GONE else View.VISIBLE
             it.findViewById<View>(R.id.guide_audio).visibility = if (host.hasAudioChoice()) View.VISIBLE else View.GONE
@@ -469,6 +471,7 @@ class GuideView(private val activity: Activity, private val container: ViewGroup
             return true
         }
         return when {
+            key == KeyEvent.KEYCODE_DPAD_LEFT && rows.isNotEmpty() && leavesSide() -> channels.requestFocus()
             key == KeyEvent.KEYCODE_DPAD_LEFT && intoTree() -> tree!!.requestFocus()
             key == KeyEvent.KEYCODE_DPAD_RIGHT && tree?.hasFocus() == true -> focusPane()
             key == KeyEvent.KEYCODE_DPAD_RIGHT && channels.hasFocus() && shown == Node.Recent &&
@@ -480,6 +483,12 @@ class GuideView(private val activity: Activity, private val container: ViewGroup
             key == KeyEvent.KEYCODE_DPAD_DOWN && search.hasFocus() && rows.isNotEmpty() -> channels.requestFocus()
             else -> false
         }
+    }
+
+    // Left from under the mini lands on the channels: by geometry it would jump to the tree, or onto a Recent row's ✕.
+    private fun leavesSide(): Boolean {
+        val side = root.findViewById<ViewGroup>(R.id.guide_side) ?: return false
+        return side.hasFocus() && FocusFinder.getInstance().findNextFocus(side, activity.currentFocus, View.FOCUS_LEFT) == null
     }
 
     // Left lands on the tree: entered by geometry the tree would pick the row beside

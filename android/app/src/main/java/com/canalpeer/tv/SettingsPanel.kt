@@ -1,6 +1,7 @@
 package com.canalpeer.tv
 
 import android.app.Activity
+import android.graphics.Rect
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.LayoutInflater
@@ -156,6 +157,7 @@ class SettingsPanel(
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> {
                 val to = nextIndex(r, shown.size, if (keyCode == KeyEvent.KEYCODE_DPAD_UP) -1 else 1)
                 target(to).requestFocus()
+                reveal(to)
             }
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 val row = shown[r]
@@ -170,6 +172,14 @@ class SettingsPanel(
         shown[r].choose(i)
         refresh()
         target(r, i).requestFocus()
+        reveal(r)
+    }
+
+    // The focus alone scrolls to the button: the help under it (and the panel's title over the
+    // first row) would stay out of sight. Posted: a new help line is measured first.
+    private fun reveal(r: Int) {
+        val row = panel.findViewWithTag<View>("row$r")
+        row.post { row.requestRectangleOnScreen(Rect(0, if (r == 0) -row.top else 0, row.width, row.height + if (r == shown.lastIndex) column.paddingBottom else 0)) }
     }
 
     /** The view that takes the focus for option [i] of row [r]: its button, or the row's slider. */

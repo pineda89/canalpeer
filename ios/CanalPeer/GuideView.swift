@@ -53,10 +53,21 @@ struct GuideView: View {
                         Text(m).font(.outfit(.caption)).foregroundStyle(Color.text).multilineTextAlignment(.center).padding(8)
                     }
                 }
+                .allowsHitTesting(false)
+                // A tap on the small video does it too, but not everyone finds that.
+                .overlay(alignment: .bottomTrailing) {
+                    if !full {
+                        Button { full = true } label: {
+                            Image(systemName: "arrow.up.left.and.arrow.down.right").foregroundStyle(Color.ink)
+                                .frame(width: 44, height: 44).background(Color.bg.opacity(0.4), in: Circle())
+                        }
+                        .accessibilityLabel(t("fullscreen")).padding(4)
+                    }
+                }
                 .frame(width: r.width, height: r.height)
                 .position(x: r.midX, y: r.midY)
                 .opacity(player.current == nil || r.isEmpty ? 0 : 1)
-                .allowsHitTesting(false)
+                .allowsHitTesting(!full && player.current != nil && !r.isEmpty)
                 // The guide's slot and a phone held upright show it whole.
                 .onChange(of: Shown(picture: full && r.width > r.height ? picture : .fit, size: r.size)) {
                     player.apply($0.picture, in: $0.size)

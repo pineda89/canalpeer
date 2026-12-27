@@ -90,7 +90,6 @@ class PlayerActivity : Activity(), GuideHost {
     private lateinit var controlsView: View
     private val audio by lazy { getSystemService(AudioManager::class.java) }
     private var fullscreen = false
-    private var updateWaiting = false
     private var videoDecoder = "" // shown in the info line: support asks for it
     private val failedDecoders = mutableSetOf<String>()
     private lateinit var settings: SettingsPanel
@@ -105,6 +104,7 @@ class PlayerActivity : Activity(), GuideHost {
     private lateinit var guide: GuideView
     private lateinit var guideBox: View
     private lateinit var videoBox: View
+    private lateinit var miniFullscreen: View
 
     private val poll = object : Runnable {
         override fun run() {
@@ -171,6 +171,7 @@ class PlayerActivity : Activity(), GuideHost {
         sendSheet = SendSheet(this, findViewById(android.R.id.content), ::playingOn)
         guideBox = findViewById(R.id.guide_container)
         videoBox = findViewById(R.id.video)
+        miniFullscreen = findViewById(R.id.mini_fullscreen)
         guide = GuideView(this, guideBox as FrameLayout, this) // before the controls: they render its row too
         useCutout()
         setUpControls()
@@ -186,13 +187,14 @@ class PlayerActivity : Activity(), GuideHost {
         Mobile.setVpn(vpnMode, historyDir())
         Mobile.setUpload(uploadLevel)
         // A bad link's Back returns to whatever opened it; a waiting update sends the viewer to the launcher.
-        Updater.check(this) { updateWaiting = true }
+        Updater.check(this, UpdateBanner::found)
     }
 
     override fun onStart() {
         super.onStart()
         TvReceiver.start(this)
         TvReceiver.onFill = onFill
+        UpdateBanner.attach(this)
         EngineService.observe(onEngine)
         startSession()
     }
@@ -233,7 +235,7 @@ class PlayerActivity : Activity(), GuideHost {
 
     @Deprecated("Back is the only way out on a TV remote")
     // The phone's guide climbs its levels first.
-    override fun onBackPressed() = if (guideShown() && guide.back()) Unit else when (backAction(!touch && controlsShown(), updateWaiting,
+    override fun onBackPressed() = if (guideShown() && guide.back()) Unit else when (backAction(!touch && controlsShown(), UpdateBanner.release != null,
         guideShown(), playingId() != null)) {
         Back.HIDE_CONTROLS -> {
             controls.hide()
@@ -309,6 +311,7 @@ class PlayerActivity : Activity(), GuideHost {
 
     private fun hideGuide() {
         guideBox.visibility = View.GONE
+        miniFullscreen.visibility = View.GONE
         guide.close()
         videoBox.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         sizeText(mini = false)
@@ -323,6 +326,8 @@ class PlayerActivity : Activity(), GuideHost {
             val r = IntArray(2).also { (videoBox.parent as View).getLocationInWindow(it) }
             FrameLayout.LayoutParams(mini.width, mini.height).apply { leftMargin = m[0] - r[0]; topMargin = m[1] - r[1] }
         } else FrameLayout.LayoutParams(1, 1)
+        // Touch screens: the button over the small video; a TV has it under it, for the remote.
+        miniFullscreen.visibility = if (touch && lp.width > 1 && playingId() != null && !isInPictureInPictureMode) View.VISIBLE else View.GONE
         val cur = videoBox.layoutParams as FrameLayout.LayoutParams
         if (cur.width != lp.width || cur.height != lp.height || cur.leftMargin != lp.leftMargin || cur.topMargin != lp.topMargin) {
             videoBox.layoutParams = lp
@@ -378,7 +383,7 @@ class PlayerActivity : Activity(), GuideHost {
     // A phone turned: the guide takes the layout for it; sideways while playing, the video takes the screen.
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
-        guide.relayout()
+        if (guide.relayout()) UpdateBanner.attach(this)
         if (guideShown() && rotateToFullscreen(touch, c.smallestScreenWidthDp,
                 c.orientation == Configuration.ORIENTATION_PORTRAIT, playingId() != null)) hideGuide()
         renderControls() // the picture format is for sideways only
@@ -413,6 +418,7 @@ class PlayerActivity : Activity(), GuideHost {
         super.onStop()
         sendSheet.close()
         guide.close()
+        UpdateBanner.detach(this)
         stopPlayback()
         finish()
         TvReceiver.stop()
@@ -725,6 +731,7 @@ class PlayerActivity : Activity(), GuideHost {
         button(R.id.forward5) { jump(SEEK_STEP_MS) }
         for (id in listOf(R.id.playPause, R.id.stop, R.id.infoButton, R.id.settingsButton, R.id.audioButton, R.id.subtitlesButton, R.id.pictureButton))
             button(id) { control(controlFor(id)!!) }
+        miniFullscreen.setOnClickListener { hideGuide() }
         button(R.id.fullscreen) { setFullscreen(!fullscreen) }
         findViewById<View>(R.id.channelsButton).setOnClickListener { showGuide() }
         if (touch) { // phones send; a TV is where channels go

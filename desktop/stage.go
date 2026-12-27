@@ -282,7 +282,7 @@ func (s *stage) watch(run *miniRun) {
 }
 
 // op answers the page's requests about the mini (through window.cpLists):
-// pick, esc and stage (the slot's measure, polled); false for any other op.
+// pick, full, esc and stage (the slot's measure, polled); false for any other op.
 // The answer is the mode and the playing row, for the page to follow zaps.
 func (s *stage) op(z *zapContext, req string) (string, bool) {
 	var r struct {
@@ -306,6 +306,9 @@ func (s *stage) op(z *zapContext, req string) (string, bool) {
 		playing := z.playing().ID == id
 		z.set(r.Node, r.Rows, r.Index)
 		m = s.pick(id, playing, r.Slot)
+	case "full":
+		s.key("full") // as the mini clicked
+		m = s.report(cssRect{}, r.Cover)
 	case "esc":
 		s.esc()
 		m = s.report(cssRect{}, r.Cover)

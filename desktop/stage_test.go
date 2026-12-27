@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -88,6 +89,27 @@ func TestStageNoneMiniFullMiniNone(t *testing.T) {
 	f.esc() // again: nothing
 	if f.stops != 1 {
 		t.Fatalf("a second Esc stopped again")
+	}
+}
+
+// The guide's Full screen button: only the mini goes full; with nothing playing it does nothing.
+func TestStageOpFull(t *testing.T) {
+	f, z := newFakeStage(), &zapContext{}
+	full := func() string {
+		s, ok := f.op(z, `{"op":"full"}`)
+		if !ok {
+			t.Fatal("not a stage op")
+		}
+		return s
+	}
+	if s := full(); !strings.Contains(s, `"mode":"none"`) || len(f.starts) != 0 {
+		t.Fatalf("nothing playing: %s, starts %v", s, f.starts)
+	}
+	f.pick("a", false, slot)
+	for range 2 { // again while full: it stays
+		if s := full(); !strings.Contains(s, `"mode":"full"`) || f.focused != 1 {
+			t.Fatalf("%s, focused %d", s, f.focused)
+		}
 	}
 }
 

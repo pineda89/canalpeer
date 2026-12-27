@@ -143,6 +143,8 @@ body.playing .mini { display: flex; }
 .slot { width: 100%; aspect-ratio: 16 / 9; background: #000; margin-bottom: 8px; }
 .mini .mname { font-size: 17px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .mini .minfo { font-size: 14px; color: var(--muted); }
+.mini button { margin-bottom: 8px; padding: 0 14px; }
+.mini button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 </style>
 </head>
 <body>
@@ -226,6 +228,7 @@ body.playing .mini { display: flex; }
 
 <aside class="mini" id="mini" aria-live="polite">
   <div class="slot" id="slot"></div>
+  <button type="button" id="mfull">Full screen</button>
   <div class="mname" id="mname"></div>
   <div class="minfo" id="minfo"></div>
 </aside>
@@ -447,6 +450,7 @@ function follow(s) {
   $("minfo").textContent = parts.filter(Boolean).join(" · ");
   if (was === "full" && stage === "mini") land(at);
 }
+$("mfull").addEventListener("click", () => req({op: "full"}).then(follow));
 // cover: a dialog is open, and the mini (a window of its own) would sit over it.
 const tellStage = () => { if (stage !== "none") req({op: "stage", slot: slotRect(), cover: $("veil").classList.contains("open")}).then(follow); };
 setInterval(tellStage, 300);

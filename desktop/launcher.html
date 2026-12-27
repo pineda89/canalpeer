@@ -668,7 +668,7 @@ function editDialog(l, prefill = "") {
     const r = await req(l ? {op: "edit", id: l.id, url, name} : {op: "add", url, name});
     saving = false;
     $("dok").textContent = "Save";
-    if (r.err) return dialogError(r.err);
+    if (r.err && !r.id) return dialogError(r.err); // with an id it was saved: its card says why it fails
     closeDialog();
     await loadLists();
     if (sel?.t === "manage") renderManage([r.id, l ? "edit" : "refresh"]);

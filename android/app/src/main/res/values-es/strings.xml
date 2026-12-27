@@ -4,11 +4,11 @@
     <string name="searching">Buscando peers… (%d conectados)</string>
     <string name="loading">Cargando…</string>
     <string name="reconnecting">Reconectando… (%d conectados)</string>
-    <string name="stalled">Emisión detenida</string>
-    <string name="err_not_found">Canal no disponible</string>
-    <string name="err_network">Sin conexión a internet</string>
-    <string name="err_no_peers">Sin emisión</string>
-    <string name="err_no_space">Sin espacio libre suficiente</string>
+    <string name="stalled">Sin datos nuevos</string>
+    <string name="err_not_found">Canal no encontrado</string>
+    <string name="err_network">Error de red</string>
+    <string name="err_no_peers">Sin datos</string>
+    <string name="err_no_space">Espacio insuficiente</string>
     <string name="err_bad_link">Enlace no válido</string>
     <string name="info">%1$d conectados · %2$d cortes · %3$d s en búfer · v%4$s</string>
     <string name="input_hint">ID de contenido o enlace acestream://</string>
@@ -26,7 +26,7 @@
     <string name="update_available">CanalPeer %1$s disponible</string>
     <string name="update_install">Instalar</string>
     <string name="update_later">Más tarde</string>
-    <string name="update_failed">No se pudo descargar la actualización</string>
+    <string name="update_failed">Error al descargar</string>
     <string name="paused">En pausa</string>
     <string name="audio_track">Pista de audio</string>
     <string name="mute">Silenciar</string>
@@ -44,13 +44,13 @@
     <string name="update_downloading">Descargando actualización…</string>
     <string name="update_downloading_pct">Descargando actualización… %1$d%%</string>
     <string name="update_installer">Instalador abierto · Reintentar</string>
-    <string name="update_permission">Permite que CanalPeer instale apps y vuelve a elegir Instalar</string>
+    <string name="update_permission">Permite instalar apps y elige Instalar</string>
     <string name="update_open_settings">Abrir ajustes</string>
     <string name="live">En directo</string>
     <string name="behind_live">−%d s</string>
     <string name="pip">Imagen en imagen</string>
     <string name="video_auto_hint">Hardware; software si falla</string>
-    <string name="video_software_hint">Para imagen negra, congelada o a tirones · Gasta más batería</string>
+    <string name="video_software_hint">Si falla la imagen · Gasta más batería</string>
     <string name="whats_new">Novedades de CanalPeer %s</string>
     <string name="paste">Pegar</string>
     <string name="paste_empty">Portapapeles vacío</string>
@@ -87,29 +87,29 @@
     <string name="send_searching">Buscando dispositivos…</string>
     <string name="send_kind_canalpeer">CanalPeer</string>
     <string name="send_kind_dlna">DLNA</string>
-    <string name="send_movie_dlna">Solo en dispositivos con CanalPeer</string>
-    <string name="send_dlna_soon">Disponible cuando empiece la reproducción</string>
+    <string name="send_movie_dlna">Películas: solo con CanalPeer</string>
+    <string name="send_dlna_soon">Al empezar la reproducción</string>
     <string name="playing_on">Reproduciendo en %s</string>
     <string name="send_stop">Detener</string>
-    <string name="send_failed">No se ha podido enviar a %s</string>
+    <string name="send_failed">Error al enviar a %s</string>
     <string name="sending_to">Enviando a %s</string>
     <string name="send_starting">Iniciando…</string>
-    <string name="send_stopped">Se ha detenido la reproducción en %1$s: %2$s</string>
-    <string name="send_reason_tv_stopped">el dispositivo ha detenido la reproducción</string>
-    <string name="send_reason_tv_not_reading">el dispositivo ha dejado de recibir la emisión</string>
-    <string name="send_reason_tv_gone">el dispositivo no responde</string>
-    <string name="send_reason_failed">no se ha podido iniciar</string>
-    <string name="send_reason_no_wifi">conéctate a la misma red Wi-Fi</string>
-    <string name="send_notif_permission">Activa las notificaciones para controlar la reproducción desde fuera de la aplicación</string>
+    <string name="send_stopped">%1$s · %2$s</string>
+    <string name="send_reason_tv_stopped">Reproducción detenida</string>
+    <string name="send_reason_tv_not_reading">No recibe el vídeo</string>
+    <string name="send_reason_tv_gone">Sin respuesta</string>
+    <string name="send_reason_failed">Error al iniciar</string>
+    <string name="send_reason_no_wifi">Sin Wi-Fi</string>
+    <string name="send_notif_permission">Activa las notificaciones para tener controles fuera de la app</string>
 
     <string name="engine">Motor para otras apps</string>
     <string name="engine_off">Desactivado</string>
     <string name="engine_on">Activado</string>
-    <string name="engine_off_help">Solo CanalPeer reproduce los canales</string>
-    <string name="engine_on_help">Otras apps reproducen AceStream por 127.0.0.1:6878 · Sigue activo en segundo plano</string>
+    <string name="engine_off_help">Solo para CanalPeer</string>
+    <string name="engine_on_help">AceStream en 127.0.0.1:6878 · Activo en segundo plano</string>
     <string name="engine_notif">Motor de CanalPeer activo</string>
     <string name="engine_turn_off">Desactivar</string>
-    <string name="engine_port_busy">Puerto 6878 en uso: cierra Ace Stream</string>
+    <string name="engine_port_busy">Puerto 6878 en uso por otra app</string>
 
     <!-- The guide (lists) -->
     <string name="guide_open_link">Abrir enlace</string>
@@ -124,23 +124,23 @@
     <string name="zap_position">%1$d/%2$d · %3$s</string>
     <string name="live_waiting">Buscando %d canales…</string>
     <string name="live_no_data">Sin datos de los trackers</string>
-    <string name="live_none">Sin espectadores</string>
+    <string name="live_none">Ningún canal con peers</string>
     <string name="group_none">Otros</string>
     <string name="search_hint">Nombre del canal</string>
     <string name="search_none">Sin resultados</string>
 
     <!-- Gestionar listas -->
     <string name="lists_count">Mis listas · %1$d de 20</string>
-    <string name="lists_channels">%1$d canales · %2$d grupos</string>
+    <string name="lists_channels">Canales: %1$d · Grupos: %2$d</string>
     <string name="lists_unsupported">Entradas no compatibles: %d</string>
     <string name="lists_ok">Al día · %s</string>
-    <string name="lists_down">Caída desde %1$s · %2$s</string>
-    <string name="lists_never">Sin descargar · %s</string>
+    <string name="lists_down">Falla desde %1$s · %2$s</string>
+    <string name="lists_never">Falla · %s</string>
     <string name="lists_nested_failed">Lista enlazada %1$s · %2$s</string>
-    <string name="lists_err_unreachable">sin respuesta</string>
+    <string name="lists_err_unreachable">error de conexión</string>
     <string name="lists_err_too_big">más de 4 MB</string>
     <string name="lists_err_not_text">no es texto</string>
-    <string name="lists_err_not_a_list">no es una lista de canales</string>
+    <string name="lists_err_not_a_list">sin canales AceStream</string>
     <string name="lists_err_http">HTTP %s</string>
     <string name="lists_err_bad_url">enlace no válido</string>
     <string name="lists_err_other">error</string>
@@ -159,4 +159,11 @@
     <string name="lists_delete_title">¿Borrar \"%s\"?</string>
     <string name="lists_delete_body">Quita sus %d canales</string>
     <string name="lists_phone_hint">Desde el móvil</string>
+    <string name="lists_err_404">enlace no encontrado (404)</string>
+    <string name="lists_err_loopback">el enlace apunta a este dispositivo</string>
+    <string name="lists_saving">Guardando…</string>
+    <string name="lists_none">Sin listas</string>
+    <string name="recent_none">Sin canales recientes</string>
+    <string name="retry_ok">OK: reintentar</string>
+    <string name="retry_tap">Reintentar</string>
 </resources>

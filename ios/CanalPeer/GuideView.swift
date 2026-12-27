@@ -17,7 +17,7 @@ struct GuideView: View {
     @State private var query = ""
     @State private var tick = 0 // the player closed: Recientes may have changed
     @State private var settings = false
-    @State private var manage = false
+    @State private var manage: Manage?
     @State private var update: Update?
     @State private var notes: String?
     @State private var copied = false
@@ -95,7 +95,7 @@ struct GuideView: View {
                 player.restart() // a new route: the session restarts
             }
         }
-        .sheet(isPresented: $manage) { ManageListsView(model: model) }
+        .sheet(item: $manage) { ManageListsView(model: model, prefill: $0.prefill) }
         .alert(t("whats_new", appVersion), isPresented: Binding(get: { notes != nil }, set: { if !$0 { notes = nil } })) {
             Button("OK") {}
         } message: {
@@ -149,7 +149,7 @@ struct GuideView: View {
                     .contentShape(Rectangle())
                     .onTapGesture { full = true }
             } else {
-                OpenLinkView(compact: true, onWatch: watch)
+                OpenLinkView(compact: true, onWatch: watch) { manage = Manage(prefill: $0) }
                     .overlay(alignment: .topTrailing) { gear }
             }
             tabs
@@ -231,7 +231,7 @@ struct GuideView: View {
             ForEach(model.lists) { l in
                 levelRow(l.label, count: l.channels) { expanded.insert(l.id); node = .list(l.id) }
             }
-            levelRow("☰  " + t("guide_manage"), count: nil) { manage = true }
+            levelRow("☰  " + t("guide_manage"), count: nil) { manage = Manage() }
             if let update {
                 UpdateBanner(update: update).listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
@@ -325,8 +325,9 @@ struct GuideView: View {
             case nil: "…"
             case let .waiting(n): t("live_waiting", n)
             case .noData: t("live_no_data")
-            default: t("live_none")
+            default: t(model.lists.isEmpty ? "lists_none" : "live_none")
             }
+        case .recent: rowsFor == node ? t("recent_none") : nil
         case let .search(q) where !q.isEmpty: t("search_none")
         default: nil
         }
@@ -371,7 +372,7 @@ struct GuideView: View {
             Divider().overlay(Color.line)
             Group {
                 switch node {
-                case .openLink: ScrollView { OpenLinkView(onWatch: watch) }.scrollDismissesKeyboard(.interactively)
+                case .openLink: ScrollView { OpenLinkView(onWatch: watch) { manage = Manage(prefill: $0) } }.scrollDismissesKeyboard(.interactively)
                 case .lists, .manage: listsLevel
                 case let .list(id): groupsLevel(id)
                 default: channelPane
@@ -404,7 +405,7 @@ struct GuideView: View {
                         }
                     }
                 }
-                treeRow("☰  " + t("guide_manage"), on: false) { manage = true }
+                treeRow("☰  " + t("guide_manage"), on: false) { manage = Manage() }
                 treeRow("⚙  " + t("settings"), on: false, muted: true) { settings = true }
                 if let update { UpdateBanner(update: update).padding(10) }
             }
@@ -463,7 +464,7 @@ struct GuideView: View {
         let r = shown
         guard r.indices.contains(i) else { return }
         selected = r[i].id
-        if r[i].id == player.current { return full = true }
+        if r[i].id == player.current && !player.failed { return full = true }
         model.playing = PlayContext(node: node, rows: r, index: i)
         player.start(r[i].id)
     }

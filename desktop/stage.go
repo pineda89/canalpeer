@@ -105,6 +105,7 @@ func (s *stage) pick(id string, playing bool, slot cssRect) stageMode {
 		go s.watch(run)
 		go s.follow(run)
 	case playing:
+		s.run.play(id) // retries it if it failed, else nothing
 		s.full()
 	default:
 		s.run.play(id)

@@ -2,12 +2,14 @@ import SwiftUI
 
 /// A core error code in words, with the HTTP status when there is one (Android's errText).
 func errLine(_ code: String) -> String {
+    if code == "http_404" { return t("lists_err_404") }
     if code.hasPrefix("http_") { return t("lists_err_http", String(code.dropFirst(5))) }
     return switch code {
     case "unreachable": t("lists_err_unreachable")
     case "too_big": t("lists_err_too_big")
     case "not_text": t("lists_err_not_text")
     case "not_a_list": t("lists_err_not_a_list")
+    case "loopback": t("lists_err_loopback")
     case "bad_url": t("lists_err_bad_url")
     case "too_many": t("lists_too_many")
     case "exists": t("lists_exists")
@@ -18,6 +20,7 @@ func errLine(_ code: String) -> String {
 /// Gestionar listas: a card per list (Actualizar · Editar · Borrar), then Añadir lista and Actualizar todas.
 struct ManageListsView: View {
     @ObservedObject var model: GuideModel
+    var prefill = "" // a list link typed in Abrir enlace: the add sheet opens with it
     @State private var busy = Set<String>() // ids downloading now
     @State private var editing: Editing?
     @State private var deleting: ListInfo?
@@ -26,6 +29,7 @@ struct ManageListsView: View {
     /// The add (list nil) or edit sheet.
     struct Editing: Identifiable {
         let list: ListInfo?
+        var prefill = ""
         var id: String { list?.id ?? "" }
     }
 
@@ -51,7 +55,8 @@ struct ManageListsView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .sheet(item: $editing) { e in ListForm(model: model, original: e.list) }
+        .sheet(item: $editing) { e in ListForm(model: model, original: e.list, prefill: e.prefill) }
+        .onAppear { if !prefill.isEmpty { editing = Editing(list: nil, prefill: prefill) } }
         .confirmationDialog(t("lists_delete_title", deleting?.label ?? ""),
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             titleVisibility: .visible, presenting: deleting) { l in
@@ -123,6 +128,7 @@ struct ManageListsView: View {
 private struct ListForm: View {
     @ObservedObject var model: GuideModel
     let original: ListInfo?
+    let prefill: String
     @State private var name = ""
     @State private var url = ""
     @State private var error: String?
@@ -140,7 +146,7 @@ private struct ListForm: View {
                 if let error {
                     Text(errLine(error)).font(.outfit(.footnote)).foregroundStyle(Color.err)
                 }
-                Button(t("lists_save"), action: save).buttonStyle(AccentButton()).disabled(saving)
+                Button(t(saving ? "lists_saving" : "lists_save"), action: save).buttonStyle(AccentButton()).disabled(saving)
                     .opacity(saving ? 0.6 : 1)
                 Button(t("lists_cancel")) { dismiss() }.buttonStyle(QuietButton())
             }
@@ -148,7 +154,7 @@ private struct ListForm: View {
         }
         .onAppear {
             name = original?.name ?? ""
-            url = original?.url ?? ""
+            url = original?.url ?? prefill
         }
         .presentationDetents([.medium, .large])
     }

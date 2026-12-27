@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.res.Configuration
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
@@ -39,6 +40,8 @@ interface GuideHost {
     fun playingId(): String?
     fun choose(ctx: PlayContext)
     fun fullscreen()
+    /** The channel playing gave up: choosing it again retries it. */
+    fun failed(): Boolean = false
     fun openSettings(returnTo: View)
     /** An id typed or pasted in Abrir enlace: no context, as a link from another app. */
     fun watch(id: String)
@@ -242,7 +245,7 @@ class GuideView(private val activity: Activity, private val container: ViewGroup
             if (atLevel()) return@setOnItemClickListener levels.getOrNull(pos)?.let { show(it.node, focus = false) } ?: Unit
             val row = rows.getOrNull(pos) ?: return@setOnItemClickListener
             details(pos)
-            if (row.id == host.playingId()) host.fullscreen() else host.choose(PlayContext(shown ?: return@setOnItemClickListener, rows, pos))
+            if (row.id == host.playingId() && !host.failed()) host.fullscreen() else host.choose(PlayContext(shown ?: return@setOnItemClickListener, rows, pos))
         }
         channels.setOnItemLongClickListener { _, _, pos, _ ->
             (shown == Node.Recent).also { if (it) rows.getOrNull(pos)?.let { r -> copyLink(r.id) } }
@@ -338,10 +341,12 @@ class GuideView(private val activity: Activity, private val container: ViewGroup
     }
 
     private fun watch() {
+        val text = input.text.toString().trim()
         val id = try {
-            Mobile.normalize(input.text.toString().trim())
+            Mobile.normalize(text)
         } catch (e: Exception) {
-            showError(true)
+            // Any other web link can only be a list.
+            if (Regex("(?i)https?://.+").matches(text)) showManage(text) else showError(true)
             return
         }
         host.watch(id)
@@ -473,14 +478,14 @@ class GuideView(private val activity: Activity, private val container: ViewGroup
         return when {
             key == KeyEvent.KEYCODE_DPAD_LEFT && rows.isNotEmpty() && leavesSide() -> channels.requestFocus()
             key == KeyEvent.KEYCODE_DPAD_LEFT && intoTree() -> tree!!.requestFocus()
-            key == KeyEvent.KEYCODE_DPAD_RIGHT && tree?.hasFocus() == true -> focusPane()
+            key == KeyEvent.KEYCODE_DPAD_RIGHT && tree?.hasFocus() == true -> enter()
             key == KeyEvent.KEYCODE_DPAD_RIGHT && channels.hasFocus() && shown == Node.Recent &&
                 channels.selectedItemPosition >= 0 -> {
                 armed = channels.selectedItemPosition
                 channelAdapter.notifyDataSetChanged()
                 true
             }
-            key == KeyEvent.KEYCODE_DPAD_DOWN && search.hasFocus() && rows.isNotEmpty() -> channels.requestFocus()
+            key == KeyEvent.KEYCODE_DPAD_DOWN && search.hasFocus() -> rows.isEmpty() || channels.requestFocus()
             else -> false
         }
     }
@@ -497,7 +502,11 @@ class GuideView(private val activity: Activity, private val container: ViewGroup
         val tree = tree ?: return false
         val from = activity.currentFocus ?: return false
         if (tree.hasFocus() || (from is EditText && from.selectionStart > 0)) return false
-        return FocusFinder.getInstance().findNextFocus(root as ViewGroup, from, View.FOCUS_LEFT) == tree
+        val next = FocusFinder.getInstance().findNextFocus(root as ViewGroup, from, View.FOCUS_LEFT) ?: return false
+        // Nothing beside it either: geometry would take something above or below.
+        val a = Rect().also(from::getGlobalVisibleRect)
+        val b = Rect().also(next::getGlobalVisibleRect)
+        return next == tree || a.bottom <= b.top || b.bottom <= a.top
     }
 
     private fun disarm() {
@@ -519,6 +528,21 @@ class GuideView(private val activity: Activity, private val container: ViewGroup
         else -> show(n, focus = true)
     }
 
+    // Right on a tree row goes into that row, not into the pane another one left on screen.
+    private fun enter(): Boolean {
+        val at = tree!!.selectedItemPosition
+        val r = treeRows.getOrNull(at)
+        when {
+            r == null || shown?.let { same(it, r.node) } == true -> return focusPane()
+            r.expanded -> tree!!.setSelection(at + 1)
+            else -> {
+                pick(r.node)
+                if (r.node == Node.Manage) manage.focus()
+            }
+        }
+        return true
+    }
+
     private fun focusPane(): Boolean = when {
         shown == Node.Manage -> manage.focus()
         full.visibility == View.VISIBLE -> openLinkPane.takeIf { it.visibility == View.VISIBLE }
@@ -533,12 +557,16 @@ class GuideView(private val activity: Activity, private val container: ViewGroup
 
     private fun renderTree(focus: Node? = null) {
         val tree = tree ?: return renderTabs()
+        val cursor = treeRows.getOrNull(tree.selectedItemPosition)?.node
         treeRows = nav.rows(lists, ::groupsOf)
         treeAdapter.notifyDataSetChanged()
         val sel = treeRows.indexOfFirst { same(it.node, nav.selected) }
         tree.clearChoices()
         if (sel >= 0) tree.setItemChecked(sel, true)
-        if (focus != null) treeRows.indexOfFirst { same(it.node, focus) }.takeIf { it >= 0 }?.let { tree.setSelection(it) }
+        fun row(n: Node?) = treeRows.indexOfFirst { n != null && same(it.node, n) }
+        // Rows come and go with the lists: the cursor stays on its row, or goes to the pane's once that is gone.
+        val at = if (focus != null) row(focus) else row(cursor).takeIf { it >= 0 } ?: sel
+        if (at >= 0 && (focus != null || at != tree.selectedItemPosition)) tree.setSelection(at)
     }
 
     private fun groupsOf(id: String) = groups[id].orEmpty()
@@ -639,7 +667,8 @@ class GuideView(private val activity: Activity, private val container: ViewGroup
         if (r.isNotEmpty()) if (poll) channels.setSelectionFromTop(at, top) else channels.setSelection(at)
         empty.text = when {
             r.isNotEmpty() -> ""
-            n == Node.Live -> liveText()
+            n == Node.Live -> if (lists.isEmpty()) activity.getString(R.string.lists_none) else liveText()
+            n == Node.Recent -> activity.getString(R.string.recent_none)
             n is Node.Search && n.q.isNotEmpty() -> activity.getString(R.string.search_none)
             else -> ""
         }

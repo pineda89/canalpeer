@@ -389,6 +389,9 @@ func (s *Store) Refresh(ctx context.Context, id string, force bool) (Info, error
 	}
 
 	text, err := s.Fetch(ctx, rec.URL)
+	if err != nil && loopback(rec.URL) {
+		err = errLoopback
+	}
 	var p Parsed
 	if err == nil {
 		if p = parse(text); len(p.Entries) == 0 && len(p.Remote) == 0 {

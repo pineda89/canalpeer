@@ -61,8 +61,8 @@ func TestLauncherRecent(t *testing.T) {
 }
 
 func TestLauncherNoRecent(t *testing.T) {
-	if page := launcherHTML(launcherView{Version: "1.1.0"}); strings.Contains(page, ">Recent<") {
-		t.Error("Recent heading shown with no history")
+	if page := launcherHTML(launcherView{Version: "1.1.0"}); !strings.Contains(page, `id="norecent">`) {
+		t.Error("nothing said with no history")
 	}
 }
 
@@ -97,7 +97,7 @@ func TestLauncherSettingsPanel(t *testing.T) {
 func TestLauncherEngine(t *testing.T) {
 	page := launcherHTML(launcherView{Version: "1.1.0", Vpn: "auto"})
 	for _, want := range []string{"Engine for other apps", `class="opt on" data-engine="off"`, `data-engine="on"`,
-		"Only CanalPeer plays channels", "127.0.0.1:6878 while CanalPeer is open", "cpSetEngine("} {
+		"Only for CanalPeer", "127.0.0.1:6878 while CanalPeer is open", "cpSetEngine("} {
 		if !strings.Contains(page, want) {
 			t.Errorf("launcher page lacks %q", want)
 		}

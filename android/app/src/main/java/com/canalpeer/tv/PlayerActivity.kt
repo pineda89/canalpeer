@@ -160,6 +160,7 @@ class PlayerActivity : Activity(), GuideHost {
         setContentView(R.layout.activity_player)
         Mobile.reportOpen(if (touchDevice(packageManager)) "android" else "android-tv", BuildConfig.VERSION_NAME, vpnMode, historyDir())
         statusView = findViewById(R.id.status)
+        statusView.setOnClickListener { restartSession() }
         infoView = findViewById(R.id.info)
         view = findViewById(R.id.player)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -227,7 +228,7 @@ class PlayerActivity : Activity(), GuideHost {
             })
         } catch (e: Exception) {
             Log.e(TAG, "start failed", e)
-            show(getString(R.string.err_network))
+            render() // as failed
             return
         }
         main.post(poll)
@@ -261,6 +262,12 @@ class PlayerActivity : Activity(), GuideHost {
     }
 
     override fun fullscreen() = hideGuide()
+
+    override fun failed() = contentId.isNotEmpty() && (session == null || last?.phase == "failed")
+
+    // How to retry, where it can be done: OK in full screen, a tap on the message.
+    private fun failText(text: Int) = getString(text) +
+        if (touch || !guideShown()) " · " + getString(if (touch) R.string.retry_tap else R.string.retry_ok) else ""
 
     override fun openSettings(returnTo: View) = settings.open(returnTo)
 
@@ -524,7 +531,7 @@ class PlayerActivity : Activity(), GuideHost {
             // Live: Up = the row above in the list it was picked from, Down = the row below.
             KeyEvent.KEYCODE_DPAD_DOWN -> if (upDown == UpDown.ZAP) zap(1) else jump(-MOVIE_STEP_MS)
             KeyEvent.KEYCODE_DPAD_UP -> if (upDown == UpDown.ZAP) zap(-1) else jump(MOVIE_STEP_MS)
-            else -> if (touch) toggleInfo() else showControls(onPlay = vod)
+            else -> if (failed()) restartSession() else if (touch) toggleInfo() else showControls(onPlay = vod)
         }
         // Also when resuming, and after the guide hid them: the controls answer the pause key.
         if (event.keyCode in MEDIA_KEYS && !guideShown()) {
@@ -883,13 +890,13 @@ class PlayerActivity : Activity(), GuideHost {
 
     private fun render() {
         renderControls()
-        val st = last ?: return
+        val st = last ?: return if (failed()) show(failText(R.string.err_network)) else Unit
         val bufferingMs = if (buffering) System.currentTimeMillis() - bufferingSince else 0L
         val via = if (st.outbound == "warp") " · " + getString(R.string.via_warp) else ""
         val overlay = overlayFor(st.phase, paused(), buffering, everReady, bufferingMs, unansweredMs())
         // Paused with the controls up, Play is right there: the message would hide it.
         when (if (overlay == Overlay.PAUSED && controlsShown()) Overlay.NONE else overlay) {
-            Overlay.FAILED -> show(getString(when (st.err) {
+            Overlay.FAILED -> show(failText(when (st.err) {
                 "not_found" -> R.string.err_not_found
                 "no_peers" -> R.string.err_no_peers
                 "no_space" -> R.string.err_no_space
@@ -916,6 +923,7 @@ class PlayerActivity : Activity(), GuideHost {
     private fun show(text: String) {
         if (isInPictureInPictureMode) return // the picture is the whole window
         statusView.text = text
+        statusView.isClickable = touch && failed() // else the taps and swipes are the video's
         statusView.visibility = View.VISIBLE
     }
 

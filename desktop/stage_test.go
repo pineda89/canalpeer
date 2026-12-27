@@ -73,6 +73,9 @@ func TestStageNoneMiniFullMiniNone(t *testing.T) {
 	if m := f.pick("a", true, slot); m != stageFull || f.focused != 1 {
 		t.Fatalf("playing row again: %v, focused %d", m, f.focused)
 	}
+	if len(f.plays) != 1 || f.plays[0] != "a" { // the player ignores it unless the channel failed
+		t.Fatalf("playing row again must reach the player: %v", f.plays)
+	}
 	if fs := f.set("fullscreen"); fs[len(fs)-1] != "yes" {
 		t.Fatalf("fullscreen %v", fs)
 	}

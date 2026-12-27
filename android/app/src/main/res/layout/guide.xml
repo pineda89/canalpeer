@@ -169,6 +169,22 @@
                         android:textSize="15sp" />
                 </LinearLayout>
 
+                <!-- On a TV, while something plays: OK again on the channel does it too, but not everyone finds that. -->
+                <Button
+                    android:id="@+id/guide_fullscreen"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/button_accent"
+                    android:fontFamily="@font/outfit"
+                    android:stateListAnimator="@null"
+                    android:text="@string/fullscreen"
+                    android:textAllCaps="false"
+                    android:textColor="@color/on_accent"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
                 <TextView
                     android:id="@+id/guide_info"
                     android:layout_width="match_parent"

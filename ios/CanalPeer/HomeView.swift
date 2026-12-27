@@ -6,6 +6,7 @@ import SwiftUI
 struct OpenLinkView: View {
     var compact = false
     let onWatch: (String) -> Void
+    let onList: (String) -> Void
     @State private var input = ""
     @State private var bad = false
     @FocusState private var focused: Bool
@@ -58,7 +59,12 @@ struct OpenLinkView: View {
     }
 
     private func watch() {
-        guard let id = normalize(input) else { bad = true; return }
+        guard let id = normalize(input) else {
+            // Any other web link can only be a list.
+            let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.range(of: "^https?://.", options: [.regularExpression, .caseInsensitive]) != nil { onList(text) } else { bad = true }
+            return
+        }
         bad = false
         focused = false
         onWatch(id)

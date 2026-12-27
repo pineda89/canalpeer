@@ -213,3 +213,9 @@ private let waitingEvery: UInt64 = 5 // s: the first refresh lands within its 20
         await Task.detached { MobileForget(dataDir, id) }.value
     }
 }
+
+/// The Gestionar listas sheet, with a link to add when it opens for one.
+struct Manage: Identifiable {
+    var prefill = ""
+    var id: String { prefill }
+}

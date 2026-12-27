@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
-import android.widget.TextView
 import mobile.Mobile
 
 /** Launcher screen: the guide, with Abrir enlace (type or paste an id, as the iPhone's) as its first entry. */
@@ -16,7 +15,6 @@ class MainActivity : Activity(), GuideHost {
     private lateinit var settings: SettingsPanel
     private val onEngine = { settings.refresh() } // the setting went back to Off behind the panel
     private val onFill: (String) -> Unit = { guide.fill(it) }
-    private var update: Release? = null // offered in the banner; a relayout shows it again
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,48 +26,15 @@ class MainActivity : Activity(), GuideHost {
         settings = SettingsPanel(this, findViewById(android.R.id.content),
             { settingRows(onVpn = { Mobile.setVpn(it, historyDir()) }, onDecoding = {}) },
             { if (Mobile.vpnInUse()) getString(R.string.vpn_in_use) else null })
-        Updater.check(this) { release ->
-            update = release
-            showUpdate(release)
-        }
+        Updater.check(this, UpdateBanner::found)
         Mobile.sync(cacheDir.absolutePath)
         offerNotes()
-    }
-
-    // Activity state, not the banner's: a relayout inflates a new banner while the download goes on.
-    private var updateBusy = false
-    private var updateText: String? = null
-
-    private fun banner() = findViewById<View>(R.id.guide_container).findViewById<TextView>(R.id.banner)
-
-    private fun showUpdate(release: Release) {
-        val offerText = getString(R.string.update_banner, release.name)
-        val banner = banner()
-        banner.text = updateText ?: offerText
-        banner.visibility = View.VISIBLE
-        // The APK is ~80 MB, minutes on a TV: the banner shows the download. One download at a time.
-        banner.setOnClickListener {
-            if (updateBusy) return@setOnClickListener
-            updateBusy = true
-            Updater.offer(this, release,
-                onProgress = { pct ->
-                    updateBusy = true
-                    updateText = if (pct < 0) getString(R.string.update_downloading)
-                        else getString(R.string.update_downloading_pct, pct)
-                    banner().text = updateText
-                },
-                onDone = { opened ->
-                    updateBusy = false
-                    updateText = if (opened) getString(R.string.update_installer) else null
-                    banner().text = updateText ?: offerText
-                })
-        }
     }
 
     // A phone turned: the guide in the layout for it (configChanges keeps this activity).
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
-        if (guide.relayout()) update?.let(::showUpdate)
+        if (guide.relayout()) UpdateBanner.attach(this)
     }
 
     // The phone's guide climbs its levels first.
@@ -114,6 +79,7 @@ class MainActivity : Activity(), GuideHost {
         TvReceiver.start(this)
         TvReceiver.onFill = onFill
         guide.open() // the player may have just added a recent channel
+        UpdateBanner.attach(this)
         // Back after a reboot or after the system ended it: the service does not restart itself.
         if (engineOn) EngineService.start(this)
         EngineService.observe(onEngine)
@@ -136,6 +102,7 @@ class MainActivity : Activity(), GuideHost {
         if (TvReceiver.onFill === onFill) TvReceiver.onFill = null
         Mobile.receiverFill(false)
         guide.close()
+        UpdateBanner.detach(this)
         EngineService.unobserve(onEngine)
     }
 }

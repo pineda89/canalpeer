@@ -16,6 +16,7 @@ import (
 func init() { listReport = func(string, string) error { return nil }; SetListReport(false) }
 
 func TestListsAddReportsURL(t *testing.T) {
+	dir := t.TempDir() // before the cleanup below, which must run first: a report still writes here
 	sent := make(chan string, 4)
 	listReport = func(dir, u string) error { sent <- dir + " " + u; return nil }
 	SetListReport(true)
@@ -24,7 +25,6 @@ func TestListsAddReportsURL(t *testing.T) {
 		listReport = func(string, string) error { return nil }
 		SetListReport(false)
 	})
-	dir := t.TempDir()
 	u := listServer(t).URL + "/l.m3u"
 	if _, err := ListsAdd(dir, u, ""); err != nil {
 		t.Fatal(err)

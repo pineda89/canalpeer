@@ -90,7 +90,6 @@ class PlayerActivity : Activity(), GuideHost {
     private lateinit var controlsView: View
     private val audio by lazy { getSystemService(AudioManager::class.java) }
     private var fullscreen = false
-    private var updateWaiting = false
     private var videoDecoder = "" // shown in the info line: support asks for it
     private val failedDecoders = mutableSetOf<String>()
     private lateinit var settings: SettingsPanel
@@ -105,6 +104,7 @@ class PlayerActivity : Activity(), GuideHost {
     private lateinit var guide: GuideView
     private lateinit var guideBox: View
     private lateinit var videoBox: View
+    private lateinit var miniFullscreen: View
 
     private val poll = object : Runnable {
         override fun run() {
@@ -160,6 +160,7 @@ class PlayerActivity : Activity(), GuideHost {
         setContentView(R.layout.activity_player)
         Mobile.reportOpen(if (touchDevice(packageManager)) "android" else "android-tv", BuildConfig.VERSION_NAME, vpnMode, historyDir())
         statusView = findViewById(R.id.status)
+        statusView.setOnClickListener { restartSession() }
         infoView = findViewById(R.id.info)
         view = findViewById(R.id.player)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -171,6 +172,7 @@ class PlayerActivity : Activity(), GuideHost {
         sendSheet = SendSheet(this, findViewById(android.R.id.content), ::playingOn)
         guideBox = findViewById(R.id.guide_container)
         videoBox = findViewById(R.id.video)
+        miniFullscreen = findViewById(R.id.mini_fullscreen)
         guide = GuideView(this, guideBox as FrameLayout, this) // before the controls: they render its row too
         useCutout()
         setUpControls()
@@ -186,13 +188,14 @@ class PlayerActivity : Activity(), GuideHost {
         Mobile.setVpn(vpnMode, historyDir())
         Mobile.setUpload(uploadLevel)
         // A bad link's Back returns to whatever opened it; a waiting update sends the viewer to the launcher.
-        Updater.check(this) { updateWaiting = true }
+        Updater.check(this, UpdateBanner::found)
     }
 
     override fun onStart() {
         super.onStart()
         TvReceiver.start(this)
         TvReceiver.onFill = onFill
+        UpdateBanner.attach(this)
         EngineService.observe(onEngine)
         startSession()
     }
@@ -225,7 +228,7 @@ class PlayerActivity : Activity(), GuideHost {
             })
         } catch (e: Exception) {
             Log.e(TAG, "start failed", e)
-            show(getString(R.string.err_network))
+            render() // as failed
             return
         }
         main.post(poll)
@@ -233,7 +236,7 @@ class PlayerActivity : Activity(), GuideHost {
 
     @Deprecated("Back is the only way out on a TV remote")
     // The phone's guide climbs its levels first.
-    override fun onBackPressed() = if (guideShown() && guide.back()) Unit else when (backAction(!touch && controlsShown(), updateWaiting,
+    override fun onBackPressed() = if (guideShown() && guide.back()) Unit else when (backAction(!touch && controlsShown(), UpdateBanner.release != null,
         guideShown(), playingId() != null)) {
         Back.HIDE_CONTROLS -> {
             controls.hide()
@@ -259,6 +262,12 @@ class PlayerActivity : Activity(), GuideHost {
     }
 
     override fun fullscreen() = hideGuide()
+
+    override fun failed() = contentId.isNotEmpty() && (session == null || last?.phase == "failed")
+
+    // How to retry, where it can be done: OK in full screen, a tap on the message.
+    private fun failText(text: Int) = getString(text) +
+        if (touch || !guideShown()) " · " + getString(if (touch) R.string.retry_tap else R.string.retry_ok) else ""
 
     override fun openSettings(returnTo: View) = settings.open(returnTo)
 
@@ -309,6 +318,7 @@ class PlayerActivity : Activity(), GuideHost {
 
     private fun hideGuide() {
         guideBox.visibility = View.GONE
+        miniFullscreen.visibility = View.GONE
         guide.close()
         videoBox.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
         sizeText(mini = false)
@@ -323,6 +333,8 @@ class PlayerActivity : Activity(), GuideHost {
             val r = IntArray(2).also { (videoBox.parent as View).getLocationInWindow(it) }
             FrameLayout.LayoutParams(mini.width, mini.height).apply { leftMargin = m[0] - r[0]; topMargin = m[1] - r[1] }
         } else FrameLayout.LayoutParams(1, 1)
+        // Touch screens: the button over the small video; a TV has it under it, for the remote.
+        miniFullscreen.visibility = if (touch && lp.width > 1 && playingId() != null && !isInPictureInPictureMode) View.VISIBLE else View.GONE
         val cur = videoBox.layoutParams as FrameLayout.LayoutParams
         if (cur.width != lp.width || cur.height != lp.height || cur.leftMargin != lp.leftMargin || cur.topMargin != lp.topMargin) {
             videoBox.layoutParams = lp
@@ -378,7 +390,7 @@ class PlayerActivity : Activity(), GuideHost {
     // A phone turned: the guide takes the layout for it; sideways while playing, the video takes the screen.
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
-        guide.relayout()
+        if (guide.relayout()) UpdateBanner.attach(this)
         if (guideShown() && rotateToFullscreen(touch, c.smallestScreenWidthDp,
                 c.orientation == Configuration.ORIENTATION_PORTRAIT, playingId() != null)) hideGuide()
         renderControls() // the picture format is for sideways only
@@ -413,6 +425,7 @@ class PlayerActivity : Activity(), GuideHost {
         super.onStop()
         sendSheet.close()
         guide.close()
+        UpdateBanner.detach(this)
         stopPlayback()
         finish()
         TvReceiver.stop()
@@ -518,7 +531,7 @@ class PlayerActivity : Activity(), GuideHost {
             // Live: Up = the row above in the list it was picked from, Down = the row below.
             KeyEvent.KEYCODE_DPAD_DOWN -> if (upDown == UpDown.ZAP) zap(1) else jump(-MOVIE_STEP_MS)
             KeyEvent.KEYCODE_DPAD_UP -> if (upDown == UpDown.ZAP) zap(-1) else jump(MOVIE_STEP_MS)
-            else -> if (touch) toggleInfo() else showControls(onPlay = vod)
+            else -> if (failed()) restartSession() else if (touch) toggleInfo() else showControls(onPlay = vod)
         }
         // Also when resuming, and after the guide hid them: the controls answer the pause key.
         if (event.keyCode in MEDIA_KEYS && !guideShown()) {
@@ -725,6 +738,7 @@ class PlayerActivity : Activity(), GuideHost {
         button(R.id.forward5) { jump(SEEK_STEP_MS) }
         for (id in listOf(R.id.playPause, R.id.stop, R.id.infoButton, R.id.settingsButton, R.id.audioButton, R.id.subtitlesButton, R.id.pictureButton))
             button(id) { control(controlFor(id)!!) }
+        miniFullscreen.setOnClickListener { hideGuide() }
         button(R.id.fullscreen) { setFullscreen(!fullscreen) }
         findViewById<View>(R.id.channelsButton).setOnClickListener { showGuide() }
         if (touch) { // phones send; a TV is where channels go
@@ -821,7 +835,10 @@ class PlayerActivity : Activity(), GuideHost {
         // The guide has its own row under the mini.
         controlsView.visibility = if ((controls.visible(paused()) || settings.isOpen) && !isInPictureInPictureMode && !guideShown()) View.VISIBLE else View.GONE
         // While a message is up (finding, loading, failed) there is nothing to seek: the message wins.
-        findViewById<View>(R.id.centre).visibility = if (statusView.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        val message = statusView.visibility == View.VISIBLE
+        findViewById<View>(R.id.centre).visibility = if (message) View.GONE else View.VISIBLE
+        // Android follows nextFocus into a hidden group: the focus would vanish.
+        findViewById<View>(R.id.channelsButton).nextFocusUpId = if (message) View.NO_ID else R.id.playPause
         for (id in listOf(R.id.playPause, R.id.guide_play_pause)) findViewById<ImageButton>(id)?.apply { // the phone guide has no row of its own
             setImageResource(if (paused()) R.drawable.ic_play else R.drawable.ic_pause)
             contentDescription = getString(if (paused()) R.string.play else R.string.pause)
@@ -873,13 +890,13 @@ class PlayerActivity : Activity(), GuideHost {
 
     private fun render() {
         renderControls()
-        val st = last ?: return
+        val st = last ?: return if (failed()) show(failText(R.string.err_network)) else Unit
         val bufferingMs = if (buffering) System.currentTimeMillis() - bufferingSince else 0L
         val via = if (st.outbound == "warp") " · " + getString(R.string.via_warp) else ""
         val overlay = overlayFor(st.phase, paused(), buffering, everReady, bufferingMs, unansweredMs())
         // Paused with the controls up, Play is right there: the message would hide it.
         when (if (overlay == Overlay.PAUSED && controlsShown()) Overlay.NONE else overlay) {
-            Overlay.FAILED -> show(getString(when (st.err) {
+            Overlay.FAILED -> show(failText(when (st.err) {
                 "not_found" -> R.string.err_not_found
                 "no_peers" -> R.string.err_no_peers
                 "no_space" -> R.string.err_no_space
@@ -906,6 +923,7 @@ class PlayerActivity : Activity(), GuideHost {
     private fun show(text: String) {
         if (isInPictureInPictureMode) return // the picture is the whole window
         statusView.text = text
+        statusView.isClickable = touch && failed() // else the taps and swipes are the video's
         statusView.visibility = View.VISIBLE
     }
 

@@ -37,12 +37,15 @@ struct PlayerScreen: View {
                 PlayingOn(tv: tv) { model.sentTo = nil }
             } else {
                 if let message {
-                    Text(message).font(.outfit(.body)).multilineTextAlignment(.center)
+                    Text(model.failed ? message + " · " + t("retry_tap") : message).font(.outfit(.body)).multilineTextAlignment(.center)
                         .padding(.horizontal, 18).padding(.vertical, 12)
                         .background(Color.panel.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.line, lineWidth: 1))
                         .foregroundStyle(Color.text)
+                        .onTapGesture { if model.failed { model.restart() } else { show(!controls) } }
+                        .accessibilityAddTraits(model.failed ? .isButton : [])
                         .padding(24)
+                        .zIndex(model.failed ? 1 : 0) // over the controls, to be tapped
                 }
                 if controls { GeometryReader { g in controlsLayer(wide: g.size.width > g.size.height) }.transition(.opacity) }
                 else if let toast = model.toast { // a zap's "n/N · Name"
@@ -254,6 +257,7 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         return p
     }()
     @Published var overlay: String? = t("resolving")
+    @Published var failed = false // gave up: choosing the channel again retries it
     @Published var peers: Int64 = 0
     @Published var bufferedMs: Int64 = 0
     @Published var upBps: Int64 = 0
@@ -323,6 +327,7 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         durationMs = 0
         sentTo = nil
         overlay = t("resolving")
+        failed = false
         current = id
         let o = MobileOptions()
         o.contentID = id
@@ -333,6 +338,7 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         session = MobileStart(o, &err)
         guard session != nil, err == nil else {
             overlay = t("err_network")
+            failed = true
             return
         }
         vlc.delegate = self
@@ -428,6 +434,7 @@ final class PlayerModel: NSObject, ObservableObject, VLCMediaPlayerDelegate {
         vod = st.vod
         if st.phase == "failed" {
             timer?.invalidate()
+            failed = true
             overlay = switch st.err {
             case "not_found": t("err_not_found")
             case "no_peers": t("err_no_peers")

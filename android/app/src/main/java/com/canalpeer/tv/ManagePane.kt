@@ -3,6 +3,7 @@ package com.canalpeer.tv
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.text.format.DateUtils
@@ -20,12 +21,14 @@ import mobile.Mobile
 data class ErrText(val res: Int, val arg: String? = null)
 
 fun errText(code: String): ErrText = when {
+    code == "http_404" -> ErrText(R.string.lists_err_404)
     code.startsWith("http_") -> ErrText(R.string.lists_err_http, code.removePrefix("http_"))
     else -> ErrText(when (code) {
         "unreachable" -> R.string.lists_err_unreachable
         "too_big" -> R.string.lists_err_too_big
         "not_text" -> R.string.lists_err_not_text
         "not_a_list" -> R.string.lists_err_not_a_list
+        "loopback" -> R.string.lists_err_loopback
         "bad_url" -> R.string.lists_err_bad_url
         "too_many" -> R.string.lists_too_many
         "exists" -> R.string.lists_exists
@@ -96,6 +99,10 @@ class ManagePane(private val activity: Activity, root: ViewGroup, private val on
             if (l.unsupported > 0) add(activity.getString(R.string.lists_unsupported, l.unsupported))
             for ((shown, err) in l.broken) add(activity.getString(R.string.lists_nested_failed, shown, activity.errLine(err)))
         }.joinToString("\n")
+        // The whole card on screen, not just the button the remote is on.
+        for (id in listOf(R.id.list_refresh, R.id.list_edit, R.id.list_delete)) v.findViewById<View>(id).setOnFocusChangeListener { _, on ->
+            if (on) v.post { v.requestRectangleOnScreen(Rect(0, 0, v.width, v.height)) }
+        }
         v.findViewById<View>(R.id.list_refresh).setOnClickListener { refresh(l.id) }
         v.findViewById<View>(R.id.list_edit).setOnClickListener { openDialog(l) }
         v.findViewById<View>(R.id.list_delete).setOnClickListener { confirmDelete(l) }
@@ -207,6 +214,7 @@ class ManagePane(private val activity: Activity, root: ViewGroup, private val on
         save.setOnClickListener {
             if (saving) return@setOnClickListener
             saving = true
+            save.setText(R.string.lists_saving)
             v.findViewById<View>(R.id.list_error).visibility = View.GONE
             val u = url.text.toString().trim()
             val n = name.text.toString().trim()
@@ -220,8 +228,9 @@ class ManagePane(private val activity: Activity, root: ViewGroup, private val on
                 }
                 main.post {
                     saving = false
+                    save.setText(R.string.lists_save)
                     if (err == null) {
-                        returnTo = if (original == null) null else saved?.let { it.id to R.id.list_edit }
+                        returnTo = saved?.let { it.id to if (original == null) R.id.list_refresh else R.id.list_edit }
                         d.dismiss()
                         onChanged()
                     } else {

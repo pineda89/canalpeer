@@ -143,6 +143,8 @@ body.playing .mini { display: flex; }
 .slot { width: 100%; aspect-ratio: 16 / 9; background: #000; margin-bottom: 8px; }
 .mini .mname { font-size: 17px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .mini .minfo { font-size: 14px; color: var(--muted); }
+.mini button { margin-bottom: 8px; padding: 0 14px; }
+.mini button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 </style>
 </head>
 <body>
@@ -182,8 +184,9 @@ body.playing .mini { display: flex; }
 </main>
 
 <main class="pane" id="p-recent">
-  {{if .Recent}}<div class="head"><h2>Recent</h2></div>
-  <section class="recent" id="recent" data-arrows=".play">
+  <div class="head"><h2>Recent</h2></div>
+  <div class="empty" id="norecent"{{if .Recent}} hidden{{end}}>No recent channels</div>
+  {{if .Recent}}  <section class="recent" id="recent" data-arrows=".play">
     {{range .Recent}}<div class="row" data-id="{{.ID}}" data-name="{{.Name}}">
       <button class="play" type="button" title="Watch"><span class="names"><span class="name">{{.Name}}</span><span class="id" title="Copy the acestream:// link">{{.Short}}</span></span><span class="ago">{{.Ago}}</span><span class="peers"></span></button>
       <button class="x" type="button" title="Remove" aria-label="Remove">✕</button>
@@ -217,8 +220,8 @@ body.playing .mini { display: flex; }
   </div>
   <h3>Engine for other apps</h3>
   <div class="opts" role="group" aria-label="Engine for other apps">
-    <button type="button" class="opt{{if not .Engine}} on{{end}}" data-engine="off" data-help="Only CanalPeer plays channels">Off</button>
-    <button type="button" class="opt{{if .Engine}} on{{end}}" data-engine="on" data-help="Other apps play AceStream through 127.0.0.1:6878 while CanalPeer is open">On</button>
+    <button type="button" class="opt{{if not .Engine}} on{{end}}" data-engine="off" data-help="Only for CanalPeer">Off</button>
+    <button type="button" class="opt{{if .Engine}} on{{end}}" data-engine="on" data-help="AceStream at 127.0.0.1:6878 while CanalPeer is open">On</button>
   </div>
   <div class="help" id="enginehelp"></div>
   <div class="busy" id="enginebusy" role="status">{{.EngineNote}}</div>
@@ -226,6 +229,7 @@ body.playing .mini { display: flex; }
 
 <aside class="mini" id="mini" aria-live="polite">
   <div class="slot" id="slot"></div>
+  <button type="button" id="mfull">Full screen</button>
   <div class="mname" id="mname"></div>
   <div class="minfo" id="minfo"></div>
 </aside>
@@ -384,10 +388,11 @@ function setRows(r, {focus, poll}) {
   else if (focus) treeButton(sel)?.focus();
 }
 function liveText() {
+  if (!lists.length) return "No lists";
   if (!live) return "…";
   if (live.state === "waiting") return "Looking up " + live.waiting + " channels…";
   if (live.state === "noData") return "No data from the trackers";
-  return "No viewers";
+  return "No channels with peers";
 }
 function channelButton(c, i) {
   const b = document.createElement("button");
@@ -447,6 +452,7 @@ function follow(s) {
   $("minfo").textContent = parts.filter(Boolean).join(" · ");
   if (was === "full" && stage === "mini") land(at);
 }
+$("mfull").addEventListener("click", () => req({op: "full"}).then(follow));
 // cover: a dialog is open, and the mini (a window of its own) would sit over it.
 const tellStage = () => { if (stage !== "none") req({op: "stage", slot: slotRect(), cover: $("veil").classList.contains("open")}).then(follow); };
 setInterval(tellStage, 300);
@@ -516,7 +522,9 @@ document.addEventListener("visibilitychange", () => {
 const field = $("link"), error = $("error");
 $("f").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const msg = await cpWatch(field.value);
+  const text = field.value.trim();
+  const msg = await cpWatch(text);
+  if (msg && /^https?:\/\/./i.test(text)) { show({t: "manage"}, true); editDialog(null, text); return; } // any other web link can only be a list
   field.classList.toggle("bad", !!msg);
   error.classList.toggle("shown", !!msg);
   if (msg) error.textContent = msg;
@@ -544,14 +552,15 @@ recentRows().forEach(row => {
     const list = row.parentElement;
     const next = row.nextElementSibling || row.previousElementSibling;
     row.remove();
-    if (!list.querySelector(".row")) list.remove();
+    if (!list.querySelector(".row")) { list.remove(); $("norecent").hidden = false; }
     (next?.querySelector?.(".play") || treeButton({t: "recent"}))?.focus();
   });
 });
 // Manage lists.
-const errTexts = {unreachable: "no answer", too_big: "over 4 MB", not_text: "not text", not_a_list: "not a channel list",
+const errTexts = {unreachable: "connection error", too_big: "over 4 MB", not_text: "not text", not_a_list: "no AceStream channels", http_404: "link not found (404)",
+  loopback: "the link points to this device",
   bad_url: "invalid link", too_many: "20 lists at most", exists: "Already added"};
-const errLine = c => c.startsWith("http_") ? "HTTP " + c.slice(5) : errTexts[c] || "failed";
+const errLine = c => errTexts[c] || (c.startsWith("http_") ? "HTTP " + c.slice(5) : "failed");
 function ago(at) {
   const d = Math.floor(Date.now() / 1000 - at);
   if (d < 60) return "just now";
@@ -576,12 +585,12 @@ function renderManage(back) {
   for (const l of lists) {
     const c = el("div", "card");
     c.dataset.id = l.id;
-    c.append(el("div", "label", l.label), el("div", "counts", l.channels + " channels · " + l.groups + " groups"));
+    c.append(el("div", "label", l.label), el("div", "counts", "Channels: " + l.channels + " · Groups: " + l.groups));
     const st = el("div", "status");
     if (busy.has(l.id)) st.textContent = "…";
     else if (l.status === "fine") st.textContent = "Up to date · " + ago(l.fetchedAt);
-    else if (l.status === "down") st.textContent = "Down since " + when(l.failedSince) + " · " + errLine(l.err);
-    else st.textContent = "Not downloaded · " + errLine(l.err);
+    else if (l.status === "down") st.textContent = "Failing since " + when(l.failedSince) + " · " + errLine(l.err);
+    else st.textContent = "Failing · " + errLine(l.err);
     st.classList.toggle("down", l.status !== "fine" && !busy.has(l.id));
     c.append(st);
     const details = [];
@@ -644,20 +653,22 @@ function dialogError(code) {
   $("derr").textContent = errLine(code);
   $("derr").classList.add("shown");
 }
-function editDialog(l) {
+function editDialog(l, prefill = "") {
   openDialog(l ? "Edit list" : "Add list", "Save", false, true);
   $("dname").value = l ? l.name : "";
-  $("durl").value = l ? l.url : "";
-  (l ? $("dname") : $("durl")).focus();
+  $("durl").value = l ? l.url : prefill;
+  (l ? $("dname") : prefill ? $("dok") : $("durl")).focus();
   let saving = false;
   dialogOk = async () => {
     if (saving) return;
     saving = true;
+    $("dok").textContent = "Saving…";
     $("derr").classList.remove("shown");
     const url = $("durl").value.trim(), name = $("dname").value.trim();
     const r = await req(l ? {op: "edit", id: l.id, url, name} : {op: "add", url, name});
     saving = false;
-    if (r.err) return dialogError(r.err);
+    $("dok").textContent = "Save";
+    if (r.err && !r.id) return dialogError(r.err); // with an id it was saved: its card says why it fails
     closeDialog();
     await loadLists();
     if (sel?.t === "manage") renderManage([r.id, l ? "edit" : "refresh"]);

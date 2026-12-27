@@ -6,6 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.View
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import android.util.Log
@@ -184,6 +186,61 @@ object Updater {
                     if (pct != shown) onProgress(pct).also { shown = pct }
                 }
             }
+        }
+    }
+}
+
+/**
+ * The guide's line for a new version, on the launcher and over the player alike. The state is
+ * the app's, not a screen's: a download started over a channel goes on, and shows, on the launcher.
+ */
+object UpdateBanner {
+    var release: Release? = null
+        private set
+    private var screen: Activity? = null // the one on screen: only its banner is drawn
+    private var asking = false // the question is up on screen
+    private var downloading = false
+    private var text: String? = null // what the download is at, instead of the offer
+
+    /** The screen came up, or inflated its guide again. */
+    fun attach(activity: Activity) {
+        screen = activity
+        render()
+    }
+
+    fun detach(activity: Activity) {
+        if (screen !== activity) return // the next screen may have come up already
+        screen = null
+        asking = false // a finished screen takes its question with it, unanswered
+    }
+
+    fun found(newer: Release) {
+        release = newer
+        render()
+    }
+
+    private fun render() {
+        val a = screen ?: return
+        val r = release ?: return
+        val banner = a.findViewById<View>(R.id.guide_container).findViewById<TextView>(R.id.banner)
+        banner.text = text ?: a.getString(R.string.update_banner, r.name)
+        banner.visibility = View.VISIBLE
+        // The APK is ~80 MB, minutes on a TV: the banner shows the download. One download at a time.
+        banner.setOnClickListener {
+            if (asking || downloading) return@setOnClickListener
+            asking = true
+            Updater.offer(a, r,
+                onProgress = { pct ->
+                    downloading = true
+                    text = if (pct < 0) a.getString(R.string.update_downloading) else a.getString(R.string.update_downloading_pct, pct)
+                    render()
+                },
+                onDone = { opened ->
+                    asking = false
+                    downloading = false
+                    text = if (opened) a.getString(R.string.update_installer) else null
+                    render()
+                })
         }
     }
 }

@@ -5,7 +5,7 @@ import (
 	"sync"
 )
 
-const txtEngineBusy = "Port 6878 in use: close Ace Stream"
+const txtEngineBusy = "Port 6878 in use by another app"
 
 // engineSwitch runs the engine for other apps (127.0.0.1:6878) as the setting
 // says, and turns the setting back off when the port is taken.

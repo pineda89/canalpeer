@@ -33,6 +33,7 @@ var (
 	errUnreachable = errors.New("unreachable")
 	errTooBig      = errors.New("too_big")
 	errNotText     = errors.New("not_text")
+	errLoopback    = errors.New("loopback") // the link is of the device it was made on
 )
 
 // Roots, when set, is the trust store for downloads (package mobile adds
@@ -52,6 +53,16 @@ var cgnat = netip.MustParsePrefix("100.64.0.0/10")
 func local(a netip.Addr) bool {
 	a = a.Unmap()
 	return a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || cgnat.Contains(a)
+}
+
+// loopback is true for a link to the device itself: localhost or 127.0.0.1.
+func loopback(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	a, _ := netip.ParseAddr(u.Hostname())
+	return a.IsLoopback() || strings.EqualFold(u.Hostname(), "localhost")
 }
 
 // Shown is a list URL as the apps show it: host (with port) and the last path

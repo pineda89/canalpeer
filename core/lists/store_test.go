@@ -123,6 +123,16 @@ func TestAddRejects(t *testing.T) {
 	}
 }
 
+// A list of an engine on another device: the link leads back to this one.
+func TestFailedLoopbackLinkSaysSo(t *testing.T) {
+	s, _, _ := newStore(t)
+	for _, u := range []string{"http://127.0.0.1:6878/pl.m3u", "http://LOCALHOST/l"} {
+		if info, err := s.Add(context.Background(), u, ""); err != nil || info.Err != "loopback" {
+			t.Fatalf("%s: %+v, %v", u, info, err)
+		}
+	}
+}
+
 func TestAddFirstDownloadFails(t *testing.T) {
 	s, _, _ := newStore(t)
 	info, err := s.Add(context.Background(), "https://down/l", "")

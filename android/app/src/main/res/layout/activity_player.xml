@@ -55,6 +55,20 @@
             android:textColor="@color/muted"
             android:textSize="@dimen/info_text"
             android:visibility="gone" />
+
+        <!-- Touch screens, while the video is small: a tap on the video does it too. -->
+        <ImageButton
+            android:id="@+id/mini_fullscreen"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="4dp"
+            android:background="@drawable/control_bg"
+            android:contentDescription="@string/fullscreen"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_fullscreen"
+            android:visibility="gone" />
     </FrameLayout>
 
     <include layout="@layout/player_controls" />

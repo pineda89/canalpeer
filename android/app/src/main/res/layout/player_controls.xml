@@ -129,7 +129,6 @@
         android:focusable="true"
         android:fontFamily="@font/outfit"
         android:gravity="center"
-        android:nextFocusUp="@id/playPause"
         android:paddingHorizontal="18dp"
         android:text="@string/guide_channels"
         android:textColor="@color/ink"

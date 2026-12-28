@@ -13,9 +13,9 @@ shopt -s inherit_errexit # failures inside $(...) stop the script too
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 VERSION=$(cat VERSION) # shared by every app
-MPV_VERSION=v0.41.0
-MPV_MAC_SHA=5c96f9b21355fc0a11d2e2161ad65f33031070e9fb3f6bd9865fb459b94587e6
-MPV_WIN_SHA=4e197f729f5071c6772f35fffd96e0f36e3e8a044bd9479b136bb09b7c6a80ff
+MPV_VERSION=v0.42.0
+MPV_MAC_SHA=be1b8d2445e6880860869c080b8710dee189721f1fa4689840db6a2c10d7be69
+MPV_WIN_SHA=8dd69cbab079086765fa5d873c09513b2834b85d146c1301718a757e8c0595ef
 CACHE=${CANALPEER_CACHE:-$HOME/.cache/canalpeer}
 BUILDDIR=/tmp/canalpeer-build
 OUT=desktop/build.noindex
@@ -57,9 +57,11 @@ icon_icns() { # out.icns
 }
 
 mac() {
-	fetch mpv-$MPV_VERSION-macos-14-arm.zip $MPV_MAC_SHA
+	fetch mpv-$MPV_VERSION-macos-15-arm.zip $MPV_MAC_SHA
 	stage
-	(cd "$BUILDDIR/desktop" && GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 \
+	# Info.plist's LSMinimumSystemVersion; without it the binary asks for this Mac's own macOS.
+	local min=-mmacosx-version-min=15.0
+	(cd "$BUILDDIR/desktop" && GOOS=darwin GOARCH=arm64 CGO_ENABLED=1 CGO_CFLAGS="-O2 -g $min" CGO_LDFLAGS="$min" \
 		go build -trimpath -tags purego_utp -ldflags="-s -w -X main.version=$VERSION" -o "$BUILDDIR/canalpeer" .)
 	local app=$OUT/CanalPeer.app
 	rm -rf "$app" && mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -71,7 +73,7 @@ mac() {
 	# The Dock names a running app after its bundle folder, not CFBundleName: the
 	# folder is CanalPeer.app too (it was "CanalPeer Player.app" up to 1.5.1).
 	local tmp=$BUILDDIR/mpvzip; mkdir -p "$tmp"
-	unzip -q -o "$CACHE/mpv-$MPV_VERSION-macos-14-arm.zip" -d "$tmp"
+	unzip -q -o "$CACHE/mpv-$MPV_VERSION-macos-15-arm.zip" -d "$tmp"
 	tar xzf "$tmp/mpv.tar.gz" -C "$tmp"
 	local player="$app/Contents/Resources/CanalPeer.app"
 	mv "$tmp/mpv.app" "$player"

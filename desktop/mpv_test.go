@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -175,6 +177,46 @@ func TestRealMpv(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("events did not close after quit")
 	}
+	<-exited
+}
+
+// Same as TestRealMpv. A live stream cut without its end is asked for again.
+func TestRealMpvReconnects(t *testing.T) {
+	bin := os.Getenv("CANALPEER_MPV")
+	if bin == "" {
+		t.Skip("set CANALPEER_MPV to an mpv binary")
+	}
+	asked := make(chan struct{}, 16)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked <- struct{}{}
+		w.Header().Set("Content-Type", "video/mp2t")
+		null := append([]byte{0x47, 0x1f, 0xff, 0x10}, make([]byte, 184)...)
+		for range 100 {
+			w.Write(null)
+		}
+		w.(http.Flusher).Flush()
+		time.Sleep(500 * time.Millisecond)
+		panic(http.ErrAbortHandler) // closes the connection without the last chunk
+	}))
+	defer srv.Close()
+	dir, _ := os.MkdirTemp("", "cpm")
+	defer os.RemoveAll(dir)
+	conf := filepath.Join(dir, "input.conf")
+	os.WriteFile(conf, inputConf, 0o644)
+	sock := filepath.Join(dir, "s")
+	m, _, exited, err := startMpv(t.Context(), bin, mpvArgs(sock, conf, ""), sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.command("loadfile", srv.URL)
+	for n := range 2 {
+		select {
+		case <-asked:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("mpv asked for the stream %d times, want 2", n)
+		}
+	}
+	m.command("quit")
 	<-exited
 }
 

@@ -113,6 +113,10 @@ func startMpv(ctx context.Context, bin string, args []string, ipcPath string) (m
 		cmd.Process.Kill()
 		return nil, nil, nil, err
 	}
+	// mpv 0.42's own curl backend freezes for good when a live stream is cut,
+	// and ignores --stream-lavf-o. Not an argument: an older system mpv (Linux)
+	// refuses to start on an option it does not know; here it just answers an error.
+	m.command("set", "curl-enabled", "no")
 	return m, cmd, done, nil
 }
 

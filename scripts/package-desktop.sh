@@ -13,7 +13,7 @@ shopt -s inherit_errexit # failures inside $(...) stop the script too
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 VERSION=$(cat VERSION) # shared by every app
-MPV_VERSION=v0.41.0
+MPV_VERSION=v0.42.0
 MPV_MAC_SHA=5c96f9b21355fc0a11d2e2161ad65f33031070e9fb3f6bd9865fb459b94587e6
 MPV_WIN_SHA=4e197f729f5071c6772f35fffd96e0f36e3e8a044bd9479b136bb09b7c6a80ff
 CACHE=${CANALPEER_CACHE:-$HOME/.cache/canalpeer}
